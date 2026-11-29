@@ -1,29 +1,29 @@
 {
   "schema": 1,
-  "date": "2026-11-29",
-  "day": 3,
-  "phase": "trace",
+  "date": "2026-11-30",
+  "day": 4,
+  "phase": "fix",
   "headline": {
-    "quick": "5 quick AWS questions on VPC DNS: base+2, private zones, Resolver endpoints",
-    "dungeon": "DNS war-game: zone associated, name not found; trace a tool loop; 10-q TD quiz"
+    "quick": "5 quick AWS questions on STS sessions: defaults, limits, role chaining",
+    "dungeon": "Fix a tool-arg parser; agent dies every hour on the hour; 10-q TD quiz"
   },
   "intel": {
-    "title": "Private hosted zones only answer through the VPC's own DNS",
+    "title": "Role chaining caps a session at one hour, whatever the role says",
     "bullets": [
-      "Every VPC has an Amazon-provided DNS server at the VPC CIDR base plus two: 10.20.0.2 for 10.20.0.0/16.",
-      "Private hosted zones need two VPC attributes set to true: enableDnsHostnames and enableDnsSupport.",
-      "If your instances use custom DNS servers, those servers must forward queries for the private zone to the Amazon-provided DNS server. Associating the zone with the VPC is not enough on its own.",
-      "Debug by asking both servers directly: dig @<custom server> name, then dig @<base+2> name. Different answers tell you which hop is missing."
+      "AssumeRole credentials last one hour by default (duration_seconds 3600). You can ask for 900 seconds up to the role's maximum session duration, which can be set from 1 to 12 hours.",
+      "Using one role's credentials to assume another role is role chaining. A chained session is limited to one hour and that can't be increased. Code on EC2 assuming a role with its instance profile credentials is chaining.",
+      "Raising a role's maximum session duration changes neither the default nor the chaining cap. It only lets an unchained caller ask for longer.",
+      "Long-running code should let the SDK renew: a profile with role_arn and credential_source = Ec2InstanceMetadata renews automatically. Keys copied into a session by hand never renew."
     ],
     "source": {
-      "title": "Amazon Route 53 Developer Guide: Considerations when working with a private hosted zone",
-      "url": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-private-considerations.html"
+      "title": "AWS SDKs and Tools Reference Guide: Assume role credential provider",
+      "url": "https://docs.aws.amazon.com/sdkref/latest/guide/feature-assume-role-credentials.html"
     },
-    "why": "Customers moving DNS to their own servers is one of the most common ways a working AWS deployment loses its private names overnight, and it is tonight's war-game.",
+    "why": "\"It breaks every hour\" is the classic token-expiry ticket, and knowing the one-hour chaining cap stops you chasing the wrong setting in tomorrow's war-game.",
     "question": {
-      "id": "intel-2026-11-29",
-      "q": "EC2 instances in a VPC use custom DNS servers (set in the DHCP option set). A private hosted zone associated with that VPC returns NXDOMAIN. What must the custom DNS servers do, and which two VPC attributes must be true?",
-      "a": "Forward queries for the private zone to the Amazon-provided DNS server at the VPC CIDR base plus two (10.20.0.2 for 10.20.0.0/16). enableDnsHostnames and enableDnsSupport must both be true."
+      "id": "intel-2026-11-30",
+      "q": "Code on an EC2 instance uses its instance profile credentials to call AssumeRole into a customer account. The customer set the target role's maximum session duration to 12 hours. What is the longest session the code can get, why, and how does it stay authenticated past that?",
+      "a": "One hour. Assuming a role with another role's credentials (the instance profile is a role) is role chaining, which is capped at one hour and can't be increased. Let the SDK renew: a profile with role_arn plus credential_source = Ec2InstanceMetadata renews the credentials automatically."
     }
   },
   "tiers": {
@@ -35,25 +35,25 @@
       },
       "quests": [
         {
-          "id": "d03-aws-micro",
+          "id": "d04-aws-micro",
           "tree": "aws",
           "minutes": 9,
-          "title": "Micro-drill: 5 questions on VPC DNS",
-          "brief": "Original questions, no lookups. One line per answer. They set up tonight's DNS war-game.",
+          "title": "Micro-drill: 5 questions on STS session lifetimes",
+          "brief": "Original questions, no lookups. One line per answer. They set up tonight's token-expiry war-game.",
           "tasks": [
-            "Q1. A VPC uses 10.20.0.0/16. At which IPv4 address inside the VPC CIDR is the Amazon-provided DNS server (Route 53 Resolver)?",
-            "Q2. A private hosted zone is associated with a VPC, but nothing in the VPC can resolve its records. The DHCP option set is the default. Which two VPC attributes do you check first?",
-            "Q3. Servers in an on-premises data centre, connected over Site-to-Site VPN, must resolve names in a private hosted zone. Which Route 53 Resolver component do you create in the VPC, and what do the on-prem DNS servers point at it?",
-            "Q4. EC2 instances must resolve names in an on-prem domain (corp.example) that only the on-prem DNS servers know. Which two Route 53 Resolver pieces do you create?",
-            "Q5. api.example.com exists in a public hosted zone (203.0.113.10) and in a private hosted zone associated with your VPC (10.20.3.15). An instance in that VPC using Amazon DNS looks it up. Which address does it get?"
+            "Q1. You call sts:AssumeRole without DurationSeconds. How long do the credentials last, and what is the shortest session you can request?",
+            "Q2. What range of values can a role's maximum session duration setting take?",
+            "Q3. Code on an EC2 instance uses its instance profile credentials to assume a role in another account. That role's maximum session duration is 12 hours. What is the longest session the code can get, and what is this pattern called?",
+            "Q4. An S3 GetObject fails with ExpiredToken: 'The provided token has expired.' Which part of the credentials expired, and could an IAM user's long-term access key pair alone (no session token) produce this error?",
+            "Q5. In ~/.aws/config, which two settings in one profile make the SDK assume a role using the EC2 instance's own role as the source credentials?"
           ],
           "done_condition": "You wrote 5 one-line answers and at least 4 match the answer key.",
           "answer_key": [
-            "Q1. 10.20.0.2: the VPC CIDR base plus two. (169.254.169.253 also reaches it, but it is not in the VPC CIDR.)",
-            "Q2. enableDnsSupport and enableDnsHostnames. Both must be true for private hosted zones.",
-            "Q3. An inbound endpoint. The on-prem servers get a conditional forwarder for the private zone's domain that points at the inbound endpoint's IP addresses.",
-            "Q4. An outbound endpoint plus a forwarding rule for corp.example (targeting the on-prem DNS server IPs), associated with the VPC.",
-            "Q5. 10.20.3.15. Inside an associated VPC, the private hosted zone answers for its namespace, so the private record wins."
+            "Q1. One hour (3600 seconds) by default. The minimum is 900 seconds (15 minutes).",
+            "Q2. 1 hour to 12 hours (3600 to 43200 seconds).",
+            "Q3. One hour. It is role chaining (the instance profile is itself a role), and the one-hour chaining limit can't be increased.",
+            "Q4. The session token of temporary STS credentials. No: long-term IAM user keys have no session token and do not expire on their own.",
+            "Q5. role_arn = <target role ARN> and credential_source = Ec2InstanceMetadata. The SDK then assumes the role and renews the credentials automatically."
           ]
         }
       ]
@@ -63,32 +63,31 @@
       "xp": 150,
       "tree_xp": {
         "aws": 50,
-        "wargames": 100
+        "python": 100
       },
       "quests": [
         {
-          "id": "d03-wg-dns",
-          "tree": "wargames",
+          "id": "d04-py-fix-args",
+          "tree": "python",
           "minutes": 30,
-          "title": "War-Game 3: the zone is associated, the name does not exist",
-          "brief": "A customer changed their VPC's DNS servers to their AD domain controllers yesterday. Today the agent cannot reach its database and they want you to hard-code the IP. Set a 20-minute timer. Evidence is in the code block. Today's intel card helps.",
-          "code": "# Customer: agent runs on EC2 (Ubuntu 24.04) in a VPC, CIDR 10.20.0.0/16.\n#           Postgres for the agent is in the same VPC. Two AD domain controllers\n#           run on EC2 in the VPC at 10.20.1.10 and 10.20.2.10.\n# Quote: \"Yesterday we pointed the VPC at our domain controllers so new boxes can join AD.\n#         This morning the agent can't find its database. Route 53 must be broken,\n#         the zone is right there and it's associated. Can you hard-code the IP?\"\n\n$ journalctl -u agent --since 06:00 --no-pager | tail -2\nNov 29 06:02:11 ip-10-20-4-23 agent[2211]: ERROR db connect failed: could not translate host name \"db.aws.corp.example\" to address: Name or service not known\nNov 29 06:02:13 ip-10-20-4-23 agent[2211]: ERROR retrying db connect (attempt 4/10)\n\n$ getent hosts db.aws.corp.example; echo \"exit=$?\"\nexit=2\n\n$ nc -zv -w 3 10.20.3.41 5432\nConnection to 10.20.3.41 5432 port [tcp/postgresql] succeeded!\n\n$ resolvectl status ens5 | grep -E 'DNS Servers|DNS Domain'\n       DNS Servers: 10.20.1.10 10.20.2.10\n        DNS Domain: corp.example\n\n$ aws ec2 describe-dhcp-options --dhcp-options-ids dopt-0c3e5f7a9b1d2e4f6 \\\n    --query 'DhcpOptions[0].DhcpConfigurations'\n[\n    {\"Key\": \"domain-name\", \"Values\": [{\"Value\": \"corp.example\"}]},\n    {\"Key\": \"domain-name-servers\", \"Values\": [{\"Value\": \"10.20.1.10\"}, {\"Value\": \"10.20.2.10\"}]}\n]\n\n$ aws route53 list-hosted-zones-by-vpc --vpc-id vpc-0a1b2c3d4e5f60718 \\\n    --vpc-region ap-southeast-2 --query 'HostedZoneSummaries[].Name'\n[\n    \"aws.corp.example.\"\n]\n\n$ aws ec2 describe-vpc-attribute --vpc-id vpc-0a1b2c3d4e5f60718 --attribute enableDnsSupport \\\n    --query 'EnableDnsSupport.Value'\ntrue\n\n$ dig @10.20.1.10 db.aws.corp.example +noall +comments +authority   # trimmed\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 50314\n;; flags: qr aa rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1\n;; AUTHORITY SECTION:\ncorp.example.\t\t3600\tIN\tSOA\tdc01.corp.example. hostmaster.corp.example. 4123 900 600 86400 3600",
+          "title": "Fix 1 bug: the tool-argument parser",
+          "brief": "A scripted fake call_model sends tool arguments as JSON strings, the way many real APIs do. A no-argument tool arrives with an empty string, and the loop dies. Exactly one line is wrong. AI autocomplete off, docs allowed (the json module page is fair game).",
+          "code": "import json\n\ndef lookup(sku):\n    return {\"A1\": \"widget\", \"B2\": \"gadget\"}.get(sku, \"unknown\")\n\ndef list_skus():\n    return [\"A1\", \"B2\"]\n\ndef convert(amount, rate=1.0):\n    return round(amount * rate, 2)\n\nTOOLS = {\"lookup\": lookup, \"list_skus\": list_skus, \"convert\": convert}\n\n# Like many real APIs, the model sends tool arguments as a JSON-encoded\n# string. A tool that takes no arguments arrives with an empty string.\nREPLIES = [\n    {\"tool\": \"lookup\", \"arguments\": '{\"sku\": \"B2\"}'},\n    {\"tool\": \"list_skus\", \"arguments\": \"\"},\n    {\"tool\": \"convert\", \"arguments\": '{\"amount\": 12, \"rate\": 1.5}'},\n    {\"final\": \"B2 is a gadget; 12 at 1.5 is 18.0\"},\n]\n\ndef call_model(messages):\n    return REPLIES[sum(1 for m in messages if m[\"role\"] == \"assistant\")]\n\ndef parse_args(raw):\n    \"\"\"Turn the model's argument string into a dict of keyword arguments.\"\"\"\n    if raw is None:\n        return {}\n    args = json.loads(raw)\n    if not isinstance(args, dict):\n        raise TypeError(f\"arguments must be a JSON object, got {type(args).__name__}\")\n    return args\n\ndef run(task, max_turns=6):\n    messages = [{\"role\": \"user\", \"content\": task}]\n    results = []\n    for turn in range(1, max_turns + 1):\n        reply = call_model(messages)\n        messages.append({\"role\": \"assistant\", \"content\": reply})\n        if \"final\" in reply:\n            return reply[\"final\"], results\n        args = parse_args(reply[\"arguments\"])\n        try:\n            result = TOOLS[reply[\"tool\"]](**args)\n        except TypeError as e:\n            result = {\"error\": str(e)}\n        print(turn, reply[\"tool\"], args, \"->\", result)\n        results.append(result)\n        messages.append({\"role\": \"tool\", \"content\": result})\n    return \"turn cap\", results\n\nfinal, results = run(\"describe B2 and convert 12\")\nassert results == [\"gadget\", [\"A1\", \"B2\"], 18.0], results\nprint(\"PASS:\", final)\n",
           "tasks": [
-            "Sort the evidence: which lines prove the network path is fine, and which prove the failure is name resolution?",
-            "Name the server that answered NXDOMAIN and explain, from the SOA line, why it answered with authority.",
-            "Write the 4-bullet RCA brief, one line each: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command, [Fix] the minimal reversible remediation.",
-            "One line: why hard-coding 10.20.3.41 in the agent config is the wrong fix."
+            "Save the code as fix04.py. Run python3 fix04.py; echo $? and write down the exit code and the last line of the traceback.",
+            "The traceback ends inside json. Name the line in fix04.py that is actually wrong (not the line that raises), and say in one sentence why the empty string got past it.",
+            "Make the smallest fix: change one line in parse_args. Do not touch REPLIES, the tools, run() or the final assert.",
+            "One line: why wrapping parse_args in try/except json.JSONDecodeError and returning the error to the model is the wrong fix here. Try it if unsure.",
+            "Under parse_args, add one assert that would have caught this bug before the loop ever ran."
           ],
-          "done_condition": "Four RCA bullets are written, [C] holds only facts from the evidence, [?] is one command, and [Fix] keeps AD join working.",
+          "done_condition": "python3 fix04.py prints 4 lines ending in 'PASS: B2 is a gadget; 12 at 1.5 is 18.0', echo $? prints 0, and parse_args differs from the original by one line (plus your new assert).",
           "answer_key": [
-            "Network is fine: nc to 10.20.3.41:5432 succeeds. Resolution is the failure: libpq 'could not translate host name', and getent exit 2 (key not found).",
-            "dc01 (10.20.1.10) answered NXDOMAIN with the aa flag because it is authoritative for corp.example (the SOA in the authority section). aws.corp.example is a subdomain it does not delegate or forward, so it says the name does not exist.",
-            "[C] Since the DHCP option set change, the instance resolves through 10.20.1.10/10.20.2.10. The DC answers NXDOMAIN, authoritatively, for db.aws.corp.example. The private hosted zone aws.corp.example is associated with the VPC and enableDnsSupport is true. The database is reachable by IP.",
-            "[I] Private hosted zone records are answered by the Amazon-provided DNS server (VPC base + 2 = 10.20.0.2). The DCs are now the instances' resolvers and do not forward aws.corp.example there, so the private zone is never consulted.",
-            "[?] dig @10.20.0.2 db.aws.corp.example +short from the agent host. An answer of 10.20.3.41 confirms the zone is fine and the forwarding path is missing. (Also confirm enableDnsHostnames is true; the evidence only shows enableDnsSupport.)",
-            "[Fix] On the DCs, add a conditional forwarder for aws.corp.example pointing at 10.20.0.2, which is what the Route 53 docs require for custom DNS servers. It keeps AD join working and is reversible by deleting the forwarder. Reverting the DHCP option set also fixes the agent but breaks the customer's AD join.",
-            "Hard-coding the IP hides the defect: every other private-zone name in the VPC is broken too, and the IP silently goes stale on the next database failover or replacement.",
-            "Bonus smell: the agent retries a resolution failure 10 times. NXDOMAIN from an authoritative server will not fix itself in seconds."
+            "Buggy run (Python 3.13, exit code 1): prints '1 lookup {'sku': 'B2'} -> gadget', then the traceback ends 'json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)', raised from args = json.loads(raw) in parse_args.",
+            "The wrong line is 'if raw is None:'. The no-argument tool sends \"\", which is not None, so it reaches json.loads, and an empty string is not valid JSON.",
+            "Fix: 'if not raw:' (or 'if raw in (None, \"\"):'). Real output after the fix, exit code 0: '1 lookup {'sku': 'B2'} -> gadget' / '2 list_skus {} -> ['A1', 'B2']' / '3 convert {'amount': 12, 'rate': 1.5} -> 18.0' / 'PASS: B2 is a gadget; 12 at 1.5 is 18.0'.",
+            "The wrong fix (catching JSONDecodeError and returning it as the tool result) was run too: exit code 1, 'AssertionError: ['gadget', {'error': 'Expecting value: line 1 column 1 (char 0)'}, 18.0]'. The model did nothing wrong: \"\" is its legitimate way of saying 'no arguments', so the parser must accept it. Returning errors to the model is for genuinely malformed JSON (Day 15).",
+            "A guard test: assert parse_args(\"\") == {} (also worth: assert parse_args(None) == {}). Note JSONDecodeError is a subclass of ValueError, so it was never going to be caught by the loop's except TypeError.",
+            "Edge to think about: '   ' (whitespace only) is truthy and still crashes json.loads. 'if not raw or not raw.strip():' covers it, but that is beyond today's one-line fix."
           ]
         }
       ]
@@ -97,45 +96,45 @@
       "minutes": 90,
       "xp": 325,
       "tree_xp": {
-        "python": 90,
-        "aws": 125,
+        "python": 100,
+        "aws": 115,
         "wargames": 110
       },
       "quests": [
         {
-          "id": "d03-py-trace",
-          "tree": "python",
+          "id": "d04-wg-token-expiry",
+          "tree": "wargames",
           "minutes": 25,
-          "title": "Trace tool dispatch and the stop condition",
-          "brief": "A scripted fake call_model replays five replies: good tool call, bad arguments, unknown tool, good call, final answer. Trace run() by hand and predict every line before you run it. AI autocomplete off, docs allowed.",
-          "code": "import json\n\ndef get_weather(city):\n    return {\"city\": city, \"temp_c\": 31}\n\ndef add(a, b):\n    return a + b\n\nTOOLS = {\"get_weather\": get_weather, \"add\": add}\n\nREPLIES = [\n    '{\"tool\": \"get_weather\", \"args\": {\"city\": \"Perth\"}}',\n    '{\"tool\": \"add\", \"args\": {\"a\": 2, \"c\": 3}}',\n    '{\"tool\": \"search\", \"args\": {\"q\": \"dns\"}}',\n    '{\"tool\": \"add\", \"args\": {\"a\": 2, \"b\": 3}}',\n    '{\"final\": \"Perth is 31C and 2 + 3 = 5\"}',\n]\n\ndef call_model(messages):\n    turns_so_far = sum(1 for m in messages if m[\"role\"] == \"assistant\")\n    return REPLIES[turns_so_far]\n\ndef run(task, max_turns=4):\n    messages = [{\"role\": \"user\", \"content\": task}]\n    for turn in range(1, max_turns + 1):\n        reply = json.loads(call_model(messages))\n        messages.append({\"role\": \"assistant\", \"content\": reply})\n        if \"final\" in reply:\n            return f\"done in {turn}: {reply['final']}\"\n        fn = TOOLS.get(reply[\"tool\"])\n        if fn is None:\n            result = {\"error\": f\"unknown tool {reply['tool']}\"}\n        else:\n            try:\n                result = fn(**reply[\"args\"])\n            except TypeError as e:\n                result = {\"error\": str(e)}\n        print(turn, reply[\"tool\"], \"->\", result)\n        messages.append({\"role\": \"tool\", \"content\": result})\n    return f\"stopped: turn cap {max_turns}\"\n\nprint(run(\"weather and sum\"))\nprint(run(\"weather and sum\", max_turns=5))",
+          "title": "War-Game 4: dies every hour, on the hour",
+          "brief": "A customer's integration with your agent fails every hour, a restart fixes it, and they want permanent access keys. Set a 20-minute timer. Evidence is in the code block. Today's intel card helps.",
+          "code": "# Customer: your agent runs on EC2 in YOUR account (111122223333) and reads their\n#           S3 bucket by assuming role AgentDataReader in THEIR account (444455556666).\n# Quote: \"Your agent dies every hour, on the hour. We raised the role's max session\n#         duration to 12 hours last Tuesday and nothing changed. Just send us IAM user\n#         access keys that never expire and we'll paste them in.\"\n\n$ journalctl -u agent --utc --since \"2026-11-30 01:00\" --no-pager | grep -E 'assumed|ERROR|Started' | head -7\nNov 30 01:00:03 ip-10-20-4-23 systemd[1]: Started agent.service - Data agent.\nNov 30 01:00:04 ip-10-20-4-23 agent[3104]: INFO assumed arn:aws:iam::444455556666:role/AgentDataReader session=agent-1 expires=2026-11-30T02:00:04+00:00\nNov 30 02:00:19 ip-10-20-4-23 agent[3104]: ERROR s3 get_object failed: An error occurred (ExpiredToken) when calling the GetObject operation: The provided token has expired.\nNov 30 02:00:21 ip-10-20-4-23 agent[3104]: ERROR s3 get_object failed: An error occurred (ExpiredToken) when calling the GetObject operation: The provided token has expired.\nNov 30 02:14:40 ip-10-20-4-23 systemd[1]: Started agent.service - Data agent.\nNov 30 02:14:41 ip-10-20-4-23 agent[3377]: INFO assumed arn:aws:iam::444455556666:role/AgentDataReader session=agent-1 expires=2026-11-30T03:14:41+00:00\nNov 30 03:14:58 ip-10-20-4-23 agent[3377]: ERROR s3 get_object failed: An error occurred (ExpiredToken) when calling the GetObject operation: The provided token has expired.\n\n$ aws sts get-caller-identity          # on the agent host, no profile set\n{\n    \"UserId\": \"AROAEXAMPLEID12345678:i-0abc123def4567890\",\n    \"Account\": \"111122223333\",\n    \"Arn\": \"arn:aws:sts::111122223333:assumed-role/agent-ec2-role/i-0abc123def4567890\"\n}\n\n$ aws iam get-role --role-name AgentDataReader --query 'Role.MaxSessionDuration' --profile customer-admin\n43200\n\n$ sed -n '12,22p' agent/creds.py\ndef customer_session(cfg):\n    sts = boto3.client(\"sts\")\n    creds = sts.assume_role(RoleArn=cfg.role_arn, RoleSessionName=\"agent-1\")[\"Credentials\"]\n    log.info(\"assumed %s session=agent-1 expires=%s\", cfg.role_arn,\n             creds[\"Expiration\"].isoformat())\n    return boto3.Session(\n        aws_access_key_id=creds[\"AccessKeyId\"],\n        aws_secret_access_key=creds[\"SecretAccessKey\"],\n        aws_session_token=creds[\"SessionToken\"],\n    )",
           "tasks": [
-            "Keep a table for the first run(): turn, the reply, which branch runs (final / unknown tool / TypeError / success), and what is appended to messages.",
-            "Write the exact output of the whole program (10 lines).",
-            "Explain in one line why the second run() replays the same replies from the start, unlike yesterday's mutable-default call_model.",
-            "Predict what happens if the third reply is changed to '{\"tool\": \"add\", \"argz\": {\"q\": \"dns\"}}'. Name the exception and the line that raises it.",
-            "Name the line that is the stop condition and the line that is the turn cap. One sentence: which one would catch a model that never says final?",
-            "Save it as trace03.py, run python3 trace03.py; echo $?, and compare with your table."
+            "From the log lines alone, write the exact relationship between each 'expires=' value and the next ExpiredToken error.",
+            "From get-caller-identity, name the credentials the agent uses to call AssumeRole, and what that makes the AssumeRole call.",
+            "One line each: why raising MaxSessionDuration to 43200 changed nothing (two separate reasons).",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command, [Fix] the minimal reversible remediation.",
+            "One line to the customer: why long-term IAM user keys are the wrong fix."
           ],
-          "done_condition": "Your written 10-line output matches the real run exactly and the exit code is 0.",
+          "done_condition": "Four RCA bullets are written, [C] holds only facts from the evidence, [?] is one command, and [Fix] uses no long-term keys.",
           "answer_key": [
-            "Real output (Python 3.13, exit code 0), run 1: '1 get_weather -> {'city': 'Perth', 'temp_c': 31}' / '2 add -> {'error': \"add() got an unexpected keyword argument 'c'\"}' / '3 search -> {'error': 'unknown tool search'}' / '4 add -> 5' / 'stopped: turn cap 4'.",
-            "Run 2 (max_turns=5): the same four tool lines again, then 'done in 5: Perth is 31C and 2 + 3 = 5'.",
-            "Bad args and unknown tools do not crash the loop: they become error results appended as a tool message, so the model can correct itself. That is the pattern the raid boss needs.",
-            "call_model picks the reply by counting assistant messages, and each run() starts with a fresh messages list, so the count restarts at 0. No hidden state survives between calls.",
-            "With 'argz' (run, exit code 1): turns 1 and 2 print as before, then reply['args'] raises KeyError: 'args' on the line result = fn(**reply['args']). It is outside the try, and the try only catches TypeError, so the program crashes. Tool-arg validation is Day 8's fill-in.",
-            "Stop condition: if \"final\" in reply. Turn cap: for turn in range(1, max_turns + 1) and the return after the loop. Only the turn cap catches a model that never says final.",
-            "Note: with max_turns=4 the final answer is never read, even though the model would have given it on turn 5. A cap that is too tight looks like a failed agent."
+            "Every failure lands seconds after the session's Expiration (02:00:04 then 02:00:19; 03:14:41 then 03:14:58). A restart re-assumes the role and buys exactly one more hour.",
+            "The agent's default credentials are the EC2 instance profile role (assumed-role/agent-ec2-role/i-...). Assuming AgentDataReader with them is role chaining.",
+            "Reason 1: the code never passes DurationSeconds, so it gets the 3600-second default whatever the role allows. Reason 2: even if it asked for more, a chained session is capped at one hour and can't be increased.",
+            "[C] The agent assumes AgentDataReader once at startup, with no DurationSeconds, using the EC2 instance role. Each session expires one hour later and the next S3 call fails with ExpiredToken. A restart fixes it for one hour. The role's MaxSessionDuration is 43200. creds.py copies the keys into a boto3.Session.",
+            "[I] The credentials are never renewed: static keys passed to boto3.Session have no refresh path. The session can't last longer than one hour because it is a chained role session, so the customer's MaxSessionDuration change could never help.",
+            "[?] journalctl -u agent --utc --since -7d --no-pager | grep -E 'expires=|ExpiredToken' : if every ExpiredToken over the week follows an expires= time by seconds, expiry without renewal is confirmed (as opposed to clock skew or a revoked session).",
+            "[Fix] Let the SDK own the credentials: add a profile with role_arn = arn:aws:iam::444455556666:role/AgentDataReader and credential_source = Ec2InstanceMetadata, and build the session with boto3.Session(profile_name=...). The SDK renews automatically. Reversible: revert creds.py and remove the profile. The customer can set MaxSessionDuration back to 3600.",
+            "Long-term keys: a secret that never expires, now sitting in a second company's config, with rotation on nobody's calendar. The temporary-credentials design is correct; only the renewal is missing."
           ]
         },
         {
-          "id": "d03-aws-secure",
+          "id": "d04-aws-performing",
           "tree": "aws",
           "minutes": 20,
-          "title": "Tutorials Dojo: 10 questions on Design Secure Architectures",
-          "brief": "Day 3 targets your second-weakest domain. No check-in has given a score yet, so take Design Secure Architectures, the biggest domain on SAA-C03. If you know your diagnostic result, use your second-weakest domain instead.",
+          "title": "Tutorials Dojo: 10 questions on Design High-Performing Architectures",
+          "brief": "No check-in has given a score yet, so today rotates to the next SAA-C03 domain not yet drilled: Design High-Performing Architectures. If you know your weakest domain from the diagnostic, use it instead.",
           "tasks": [
-            "In your Tutorials Dojo SAA-C03 portal, open the domain or topic quiz for your chosen domain and answer 10 questions without looking anything up.",
+            "In your Tutorials Dojo SAA-C03 portal, open the domain or topic quiz for Design High-Performing Architectures (or your weakest domain) and answer 10 questions without looking anything up.",
             "For each miss, write one line: why the distractor looked right to you.",
             "Type your score (x/10) and the missed topics into the check-in's TD fields."
           ],

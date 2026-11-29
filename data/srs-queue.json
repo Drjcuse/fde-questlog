@@ -66,6 +66,16 @@
       "due_date": "2026-12-02",
       "q": "EC2 instances in a VPC use custom DNS servers (set in the DHCP option set). A private hosted zone associated with that VPC returns NXDOMAIN. What must the custom DNS servers do, and which two VPC attributes must be true?",
       "a": "Forward queries for the private zone to the Amazon-provided DNS server at the VPC CIDR base plus two (10.20.0.2 for 10.20.0.0/16). enableDnsHostnames and enableDnsSupport must both be true."
+    },
+    {
+      "id": "intel-2026-11-30",
+      "tree": "aws",
+      "source": "intel",
+      "created": "2026-11-29",
+      "interval_days": 3,
+      "due_date": "2026-12-03",
+      "q": "Code on an EC2 instance uses its instance profile credentials to call AssumeRole into a customer account. The customer set the target role's maximum session duration to 12 hours. What is the longest session the code can get, why, and how does it stay authenticated past that?",
+      "a": "One hour. Assuming a role with another role's credentials (the instance profile is a role) is role chaining, which is capped at one hour and can't be increased. Let the SDK renew: a profile with role_arn plus credential_source = Ec2InstanceMetadata renews the credentials automatically."
     }
   ]
 }
