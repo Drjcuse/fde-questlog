@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "date": "2026-11-30",
+  "day": 4,
+  "phase": "fix",
+  "headline": {
+    "quick": "5 quick AWS questions on STS sessions: defaults, limits, role chaining",
+    "dungeon": "Fix a tool-arg parser; agent dies every hour on the hour; 10-q TD quiz"
+  },
+  "intel": {
+    "title": "Role chaining caps a session at one hour, whatever the role says",
+    "bullets": [
+      "AssumeRole credentials last one hour by default (duration_seconds 3600). You can ask for 900 seconds up to the role's maximum session duration, which can be set from 1 to 12 hours.",
+      "Using one role's credentials to assume another role is role chaining. A chained session is limited to one hour and that can't be increased. Code on EC2 assuming a role with its instance profile credentials is chaining.",
+      "Raising a role's maximum session duration changes neither the default nor the chaining cap. It only lets an unchained caller ask for longer.",
+      "Long-running code should let the SDK renew: a profile with role_arn and credential_source = Ec2InstanceMetadata renews automatically. Keys copied into a session by hand never renew."
+    ],
+    "source": {
+      "title": "AWS SDKs and Tools Reference Guide: Assume role credential provider",
+      "url": "https://docs.aws.amazon.com/sdkref/latest/guide/feature-assume-role-credentials.html"
+    },
+    "why": "\"It breaks every hour\" is the classic token-expiry ticket, and knowing the one-hour chaining cap stops you chasing the wrong setting in tomorrow's war-game.",
+    "question": {
+      "id": "intel-2026-11-30",
+      "q": "Code on an EC2 instance uses its instance profile credentials to call AssumeRole into a customer account. The customer set the target role's maximum session duration to 12 hours. What is the longest session the code can get, why, and how does it stay authenticated past that?",
+      "a": "One hour. Assuming a role with another role's credentials (the instance profile is a role) is role chaining, which is capped at one hour and can't be increased. Let the SDK renew: a profile with role_arn plus credential_source = Ec2InstanceMetadata renews the credentials automatically."
+    }
+  },
+  "tiers": {
+    "quick": {
+      "minutes": 15,
+      "xp": 50,
+      "tree_xp": {
+        "aws": 50
+      },
+      "quests": [
+        {
+          "id": "d04-aws-micro",
+          "tree": "aws",
+          "minutes": 9,
+          "title": "Micro-drill: 5 questions on STS session lifetimes",
+          "brief": "Original questions, no lookups. One line per answer. They set up tonight's token-expiry war-game.",
+          "tasks": [
+            "Q1. You call sts:AssumeRole without DurationSeconds. How long do the credentials last, and what is the shortest session you can request?",
+            "Q2. What range of values can a role's maximum session duration setting take?",
+            "Q3. Code on an EC2 instance uses its instance profile credentials to assume a role in another account. That role's maximum session duration is 12 hours. What is the longest session the code can get, and what is this pattern called?",
+            "Q4. An S3 GetObject fails with ExpiredToken: 'The provided token has expired.' Which part of the credentials expired, and could an IAM user's long-term access key pair alone (no session token) produce this error?",
+            "Q5. In ~/.aws/config, which two settings in one profile make the SDK assume a role using the EC2 instance's own role as the source credentials?"
+          ],
+          "done_condition": "You wrote 5 one-line answers and at least 4 match the answer key.",
+          "answer_key": [
+            "Q1. One hour (3600 seconds) by default. The minimum is 900 seconds (15 minutes).",
+            "Q2. 1 hour to 12 hours (3600 to 43200 seconds).",
+            "Q3. One hour. It is role chaining (the instance profile is itself a role), and the one-hour chaining limit can't be increased.",
+            "Q4. The session token of temporary STS credentials. No: long-term IAM user keys have no session token and do not expire on their own.",
+            "Q5. role_arn = <target role ARN> and credential_source = Ec2InstanceMetadata. The SDK then assumes the role and renews the credentials automatically."
+          ]
+        }
+      ]
+    },
+    "standard": {
+      "minutes": 45,
+      "xp": 150,
+      "tree_xp": {
+        "aws": 50,
+        "python": 100
+      },
+      "quests": [
+        {
+          "id": "d04-py-fix-args",
+          "tree": "python",
+          "minutes": 30,
+          "title": "Fix 1 bug: the tool-argument parser",
+          "brief": "A scripted fake call_model sends tool arguments as JSON strings, the way many real APIs do. A no-argument tool arrives with an empty string, and the loop dies. Exactly one line is wrong. AI autocomplete off, docs allowed (the json module page is fair game).",
+          "code": "import json\n\ndef lookup(sku):\n    return {\"A1\": \"widget\", \"B2\": \"gadget\"}.get(sku, \"unknown\")\n\ndef list_skus():\n    return [\"A1\", \"B2\"]\n\ndef convert(amount, rate=1.0):\n    return round(amount * rate, 2)\n\nTOOLS = {\"lookup\": lookup, \"list_skus\": list_skus, \"convert\": convert}\n\n# Like many real APIs, the model sends tool arguments as a JSON-encoded\n# string. A tool that takes no arguments arrives with an empty string.\nREPLIES = [\n    {\"tool\": \"lookup\", \"arguments\": '{\"sku\": \"B2\"}'},\n    {\"tool\": \"list_skus\", \"arguments\": \"\"},\n    {\"tool\": \"convert\", \"arguments\": '{\"amount\": 12, \"rate\": 1.5}'},\n    {\"final\": \"B2 is a gadget; 12 at 1.5 is 18.0\"},\n]\n\ndef call_model(messages):\n    return REPLIES[sum(1 for m in messages if m[\"role\"] == \"assistant\")]\n\ndef parse_args(raw):\n    \"\"\"Turn the model's argument string into a dict of keyword arguments.\"\"\"\n    if raw is None:\n        return {}\n    args = json.loads(raw)\n    if not isinstance(args, dict):\n        raise TypeError(f\"arguments must be a JSON object, got {type(args).__name__}\")\n    return args\n\ndef run(task, max_turns=6):\n    messages = [{\"role\": \"user\", \"content\": task}]\n    results = []\n    for turn in range(1, max_turns + 1):\n        reply = call_model(messages)\n        messages.append({\"role\": \"assistant\", \"content\": reply})\n        if \"final\" in reply:\n            return reply[\"final\"], results\n        args = parse_args(reply[\"arguments\"])\n        try:\n            result = TOOLS[reply[\"tool\"]](**args)\n        except TypeError as e:\n            result = {\"error\": str(e)}\n        print(turn, reply[\"tool\"], args, \"->\", result)\n        results.append(result)\n        messages.append({\"role\": \"tool\", \"content\": result})\n    return \"turn cap\", results\n\nfinal, results = run(\"describe B2 and convert 12\")\nassert results == [\"gadget\", [\"A1\", \"B2\"], 18.0], results\nprint(\"PASS:\", final)\n",
+          "tasks": [
+            "Save the code as fix04.py. Run python3 fix04.py; echo $? and write down the exit code and the last line of the traceback.",
+            "The traceback ends inside json. Name the line in fix04.py that is actually wrong (not the line that raises), and say in one sentence why the empty string got past it.",
+            "Make the smallest fix: change one line in parse_args. Do not touch REPLIES, the tools, run() or the final assert.",
+            "One line: why wrapping parse_args in try/except json.JSONDecodeError and returning the error to the model is the wrong fix here. Try it if unsure.",
+            "Under parse_args, add one assert that would have caught this bug before the loop ever ran."
+          ],
+          "done_condition": "python3 fix04.py prints 4 lines ending in 'PASS: B2 is a gadget; 12 at 1.5 is 18.0', echo $? prints 0, and parse_args differs from the original by one line (plus your new assert).",
+          "answer_key": [
+            "Buggy run (Python 3.13, exit code 1): prints '1 lookup {'sku': 'B2'} -> gadget', then the traceback ends 'json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)', raised from args = json.loads(raw) in parse_args.",
+            "The wrong line is 'if raw is None:'. The no-argument tool sends \"\", which is not None, so it reaches json.loads, and an empty string is not valid JSON.",
+            "Fix: 'if not raw:' (or 'if raw in (None, \"\"):'). Real output after the fix, exit code 0: '1 lookup {'sku': 'B2'} -> gadget' / '2 list_skus {} -> ['A1', 'B2']' / '3 convert {'amount': 12, 'rate': 1.5} -> 18.0' / 'PASS: B2 is a gadget; 12 at 1.5 is 18.0'.",
+            "The wrong fix (catching JSONDecodeError and returning it as the tool result) was run too: exit code 1, 'AssertionError: ['gadget', {'error': 'Expecting value: line 1 column 1 (char 0)'}, 18.0]'. The model did nothing wrong: \"\" is its legitimate way of saying 'no arguments', so the parser must accept it. Returning errors to the model is for genuinely malformed JSON (Day 15).",
+            "A guard test: assert parse_args(\"\") == {} (also worth: assert parse_args(None) == {}). Note JSONDecodeError is a subclass of ValueError, so it was never going to be caught by the loop's except TypeError.",
+            "Edge to think about: '   ' (whitespace only) is truthy and still crashes json.loads. 'if not raw or not raw.strip():' covers it, but that is beyond today's one-line fix."
+          ]
+        }
+      ]
+    },
+    "double": {
+      "minutes": 90,
+      "xp": 325,
+      "tree_xp": {
+        "python": 100,
+        "aws": 115,
+        "wargames": 110
+      },
+      "quests": [
+        {
+          "id": "d04-wg-token-expiry",
+          "tree": "wargames",
+          "minutes": 25,
+          "title": "War-Game 4: dies every hour, on the hour",
+          "brief": "A customer's integration with your agent fails every hour, a restart fixes it, and they want permanent access keys. Set a 20-minute timer. Evidence is in the code block. Today's intel card helps.",
+          "code": "# Customer: your agent runs on EC2 in YOUR account (111122223333) and reads their\n#           S3 bucket by assuming role AgentDataReader in THEIR account (444455556666).\n# Quote: \"Your agent dies every hour, on the hour. We raised the role's max session\n#         duration to 12 hours last Tuesday and nothing changed. Just send us IAM user\n#         access keys that never expire and we'll paste them in.\"\n\n$ journalctl -u agent --utc --since \"2026-11-30 01:00\" --no-pager | grep -E 'assumed|ERROR|Started' | head -7\nNov 30 01:00:03 ip-10-20-4-23 systemd[1]: Started agent.service - Data agent.\nNov 30 01:00:04 ip-10-20-4-23 agent[3104]: INFO assumed arn:aws:iam::444455556666:role/AgentDataReader session=agent-1 expires=2026-11-30T02:00:04+00:00\nNov 30 02:00:19 ip-10-20-4-23 agent[3104]: ERROR s3 get_object failed: An error occurred (ExpiredToken) when calling the GetObject operation: The provided token has expired.\nNov 30 02:00:21 ip-10-20-4-23 agent[3104]: ERROR s3 get_object failed: An error occurred (ExpiredToken) when calling the GetObject operation: The provided token has expired.\nNov 30 02:14:40 ip-10-20-4-23 systemd[1]: Started agent.service - Data agent.\nNov 30 02:14:41 ip-10-20-4-23 agent[3377]: INFO assumed arn:aws:iam::444455556666:role/AgentDataReader session=agent-1 expires=2026-11-30T03:14:41+00:00\nNov 30 03:14:58 ip-10-20-4-23 agent[3377]: ERROR s3 get_object failed: An error occurred (ExpiredToken) when calling the GetObject operation: The provided token has expired.\n\n$ aws sts get-caller-identity          # on the agent host, no profile set\n{\n    \"UserId\": \"AROAEXAMPLEID12345678:i-0abc123def4567890\",\n    \"Account\": \"111122223333\",\n    \"Arn\": \"arn:aws:sts::111122223333:assumed-role/agent-ec2-role/i-0abc123def4567890\"\n}\n\n$ aws iam get-role --role-name AgentDataReader --query 'Role.MaxSessionDuration' --profile customer-admin\n43200\n\n$ sed -n '12,22p' agent/creds.py\ndef customer_session(cfg):\n    sts = boto3.client(\"sts\")\n    creds = sts.assume_role(RoleArn=cfg.role_arn, RoleSessionName=\"agent-1\")[\"Credentials\"]\n    log.info(\"assumed %s session=agent-1 expires=%s\", cfg.role_arn,\n             creds[\"Expiration\"].isoformat())\n    return boto3.Session(\n        aws_access_key_id=creds[\"AccessKeyId\"],\n        aws_secret_access_key=creds[\"SecretAccessKey\"],\n        aws_session_token=creds[\"SessionToken\"],\n    )",
+          "tasks": [
+            "From the log lines alone, write the exact relationship between each 'expires=' value and the next ExpiredToken error.",
+            "From get-caller-identity, name the credentials the agent uses to call AssumeRole, and what that makes the AssumeRole call.",
+            "One line each: why raising MaxSessionDuration to 43200 changed nothing (two separate reasons).",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command, [Fix] the minimal reversible remediation.",
+            "One line to the customer: why long-term IAM user keys are the wrong fix."
+          ],
+          "done_condition": "Four RCA bullets are written, [C] holds only facts from the evidence, [?] is one command, and [Fix] uses no long-term keys.",
+          "answer_key": [
+            "Every failure lands seconds after the session's Expiration (02:00:04 then 02:00:19; 03:14:41 then 03:14:58). A restart re-assumes the role and buys exactly one more hour.",
+            "The agent's default credentials are the EC2 instance profile role (assumed-role/agent-ec2-role/i-...). Assuming AgentDataReader with them is role chaining.",
+            "Reason 1: the code never passes DurationSeconds, so it gets the 3600-second default whatever the role allows. Reason 2: even if it asked for more, a chained session is capped at one hour and can't be increased.",
+            "[C] The agent assumes AgentDataReader once at startup, with no DurationSeconds, using the EC2 instance role. Each session expires one hour later and the next S3 call fails with ExpiredToken. A restart fixes it for one hour. The role's MaxSessionDuration is 43200. creds.py copies the keys into a boto3.Session.",
+            "[I] The credentials are never renewed: static keys passed to boto3.Session have no refresh path. The session can't last longer than one hour because it is a chained role session, so the customer's MaxSessionDuration change could never help.",
+            "[?] journalctl -u agent --utc --since -7d --no-pager | grep -E 'expires=|ExpiredToken' : if every ExpiredToken over the week follows an expires= time by seconds, expiry without renewal is confirmed (as opposed to clock skew or a revoked session).",
+            "[Fix] Let the SDK own the credentials: add a profile with role_arn = arn:aws:iam::444455556666:role/AgentDataReader and credential_source = Ec2InstanceMetadata, and build the session with boto3.Session(profile_name=...). The SDK renews automatically. Reversible: revert creds.py and remove the profile. The customer can set MaxSessionDuration back to 3600.",
+            "Long-term keys: a secret that never expires, now sitting in a second company's config, with rotation on nobody's calendar. The temporary-credentials design is correct; only the renewal is missing."
+          ]
+        },
+        {
+          "id": "d04-aws-performing",
+          "tree": "aws",
+          "minutes": 20,
+          "title": "Tutorials Dojo: 10 questions on Design High-Performing Architectures",
+          "brief": "No check-in has given a score yet, so today rotates to the next SAA-C03 domain not yet drilled: Design High-Performing Architectures. If you know your weakest domain from the diagnostic, use it instead.",
+          "tasks": [
+            "In your Tutorials Dojo SAA-C03 portal, open the domain or topic quiz for Design High-Performing Architectures (or your weakest domain) and answer 10 questions without looking anything up.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "Type your score (x/10) and the missed topics into the check-in's TD fields."
+          ],
+          "done_condition": "The check-in has a score out of 10 and one written line for every miss."
+        }
+      ]
+    }
+  }
+}

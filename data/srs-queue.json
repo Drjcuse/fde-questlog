@@ -76,6 +76,16 @@
       "due_date": "2026-12-03",
       "q": "Code on an EC2 instance uses its instance profile credentials to call AssumeRole into a customer account. The customer set the target role's maximum session duration to 12 hours. What is the longest session the code can get, why, and how does it stay authenticated past that?",
       "a": "One hour. Assuming a role with another role's credentials (the instance profile is a role) is role chaining, which is capped at one hour and can't be increased. Let the SDK renew: a profile with role_arn plus credential_source = Ec2InstanceMetadata renews the credentials automatically."
+    },
+    {
+      "id": "intel-2026-12-01",
+      "tree": "aws",
+      "source": "intel",
+      "created": "2026-11-30",
+      "interval_days": 3,
+      "due_date": "2026-12-04",
+      "q": "An AWS SDK client in standard mode with default settings gets ThrottlingException on every attempt of one call. How many requests reach the service, and what stops the SDK retrying at all when many calls from that client keep failing?",
+      "a": "Three: the first request plus two retries (max_attempts 3 counts the first). The retry quota: a per-client token budget that drains on failed attempts; at zero the SDK stops retrying and returns errors directly to your code."
     }
   ]
 }

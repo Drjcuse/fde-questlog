@@ -1,29 +1,30 @@
 {
   "schema": 1,
-  "date": "2026-11-30",
-  "day": 4,
-  "phase": "fix",
+  "date": "2026-12-01",
+  "day": 5,
+  "phase": "fill",
   "headline": {
-    "quick": "5 quick AWS questions on STS sessions: defaults, limits, role chaining",
-    "dungeon": "Fix a tool-arg parser; agent dies every hour on the hour; 10-q TD quiz"
+    "quick": "Trace a 17-line dispatch table: predict all 7 lines of output",
+    "dungeon": "Fill a tool dispatcher; a 429 storm eats a third of the data; 10-q TD cost quiz"
   },
   "intel": {
-    "title": "Role chaining caps a session at one hour, whatever the role says",
+    "title": "AWS SDK retries: 3 attempts in total, jittered backoff, and a budget that runs out",
     "bullets": [
-      "AssumeRole credentials last one hour by default (duration_seconds 3600). You can ask for 900 seconds up to the role's maximum session duration, which can be set from 1 to 12 hours.",
-      "Using one role's credentials to assume another role is role chaining. A chained session is limited to one hour and that can't be increased. Code on EC2 assuming a role with its instance profile credentials is chaining.",
-      "Raising a role's maximum session duration changes neither the default nor the chaining cap. It only lets an unchained caller ask for longer.",
-      "Long-running code should let the SDK renew: a profile with role_arn and credential_source = Ec2InstanceMetadata renews automatically. Keys copied into a session by hand never renew."
+      "Standard is the default retry mode. max_attempts defaults to 3 and counts the first request: one call plus up to two retries. Setting it to 1 turns retries off.",
+      "Standard mode waits between attempts with exponential backoff and full jitter (a random delay up to a growing cap), so a fleet of failing clients does not retry in lockstep.",
+      "A retry quota (a token budget, usually one per SDK client) drains as calls fail. At zero the SDK stops retrying and returns errors straight to your code: retries are rationed, not free.",
+      "Adaptive mode adds a client-side rate limiter that can delay even first attempts after throttling. AWS recommends it for one heavily throttled resource and says it is not a general default.",
+      "The page's exact delays and budget costs need the AWS_NEW_RETRIES_2026=true opt-in. Without it your SDK uses pre-2026 timings, so check your SDK version before quoting numbers."
     ],
     "source": {
-      "title": "AWS SDKs and Tools Reference Guide: Assume role credential provider",
-      "url": "https://docs.aws.amazon.com/sdkref/latest/guide/feature-assume-role-credentials.html"
+      "title": "AWS SDKs and Tools Reference Guide: Retry behavior",
+      "url": "https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html"
     },
-    "why": "\"It breaks every hour\" is the classic token-expiry ticket, and knowing the one-hour chaining cap stops you chasing the wrong setting in tomorrow's war-game.",
+    "why": "Tonight's war-game is a client that retries three times in 0.2 seconds and then drops the record; knowing what a well-behaved retrier does tells you what to fix, not just that it is broken.",
     "question": {
-      "id": "intel-2026-11-30",
-      "q": "Code on an EC2 instance uses its instance profile credentials to call AssumeRole into a customer account. The customer set the target role's maximum session duration to 12 hours. What is the longest session the code can get, why, and how does it stay authenticated past that?",
-      "a": "One hour. Assuming a role with another role's credentials (the instance profile is a role) is role chaining, which is capped at one hour and can't be increased. Let the SDK renew: a profile with role_arn plus credential_source = Ec2InstanceMetadata renews the credentials automatically."
+      "id": "intel-2026-12-01",
+      "q": "An AWS SDK client in standard mode with default settings gets ThrottlingException on every attempt of one call. How many requests reach the service, and what stops the SDK retrying at all when many calls from that client keep failing?",
+      "a": "Three: the first request plus two retries (max_attempts 3 counts the first). The retry quota: a per-client token budget that drains on failed attempts; at zero the SDK stops retrying and returns errors directly to your code."
     }
   },
   "tiers": {
@@ -31,29 +32,27 @@
       "minutes": 15,
       "xp": 50,
       "tree_xp": {
-        "aws": 50
+        "python": 50
       },
       "quests": [
         {
-          "id": "d04-aws-micro",
-          "tree": "aws",
+          "id": "d05-py-micro",
+          "tree": "python",
           "minutes": 9,
-          "title": "Micro-drill: 5 questions on STS session lifetimes",
-          "brief": "Original questions, no lookups. One line per answer. They set up tonight's token-expiry war-game.",
+          "title": "Micro-drill: trace a dispatch table by hand",
+          "brief": "No running the code until you have written your answer. Warm-up for today's dispatcher: lookup, missing names, and what ** does with the wrong keys.",
+          "code": "def a(x): return x * 2\ndef b(x, y=1): return x - y\n\nTABLE = {\"double\": a, \"minus\": b, \"alias\": a}\ncalls = [(\"double\", {\"x\": 4}), (\"minus\", {\"x\": 4}), (\"minus\", {\"x\": 4, \"y\": 10}),\n         (\"alias\", {\"x\": \"ab\"}), (\"triple\", {\"x\": 1}), (\"double\", {\"y\": 2})]\n\nfor name, args in calls:\n    fn = TABLE.get(name)\n    if fn is None:\n        print(name, \"unknown\")\n        continue\n    try:\n        print(name, fn(**args))\n    except TypeError:\n        print(name, \"TypeError\")\nprint(len(TABLE), len(set(TABLE.values())))\n",
           "tasks": [
-            "Q1. You call sts:AssumeRole without DurationSeconds. How long do the credentials last, and what is the shortest session you can request?",
-            "Q2. What range of values can a role's maximum session duration setting take?",
-            "Q3. Code on an EC2 instance uses its instance profile credentials to assume a role in another account. That role's maximum session duration is 12 hours. What is the longest session the code can get, and what is this pattern called?",
-            "Q4. An S3 GetObject fails with ExpiredToken: 'The provided token has expired.' Which part of the credentials expired, and could an IAM user's long-term access key pair alone (no session token) produce this error?",
-            "Q5. In ~/.aws/config, which two settings in one profile make the SDK assume a role using the EC2 instance's own role as the source credentials?"
+            "Write the 7 lines this prints, in order, without running it.",
+            "One line: why does ('double', {'y': 2}) print TypeError and not unknown?",
+            "Now run it with python3 and mark each line right or wrong."
           ],
-          "done_condition": "You wrote 5 one-line answers and at least 4 match the answer key.",
+          "done_condition": "You wrote all 7 lines before running it and at least 6 match the real output.",
           "answer_key": [
-            "Q1. One hour (3600 seconds) by default. The minimum is 900 seconds (15 minutes).",
-            "Q2. 1 hour to 12 hours (3600 to 43200 seconds).",
-            "Q3. One hour. It is role chaining (the instance profile is itself a role), and the one-hour chaining limit can't be increased.",
-            "Q4. The session token of temporary STS credentials. No: long-term IAM user keys have no session token and do not expire on their own.",
-            "Q5. role_arn = <target role ARN> and credential_source = Ec2InstanceMetadata. The SDK then assumes the role and renews the credentials automatically."
+            "Real output (Python 3.13, exit code 0): double 8 / minus 3 / minus -6 / alias abab / triple unknown / double TypeError / 3 2",
+            "minus with no y uses the default y=1, so 4 - 1 = 3. 'ab' * 2 is 'abab'.",
+            "'double' is in TABLE, so the lookup succeeds; the call a(y=2) then fails because a has no parameter y and x is missing. That raises TypeError, which the except catches.",
+            "Last line: TABLE has 3 keys but 'alias' and 'double' point at the same function object, so the set of values has 2 members."
           ]
         }
       ]
@@ -62,33 +61,22 @@
       "minutes": 45,
       "xp": 150,
       "tree_xp": {
-        "aws": 50,
-        "python": 100
+        "python": 50,
+        "aws": 100
       },
       "quests": [
         {
-          "id": "d04-py-fix-args",
-          "tree": "python",
+          "id": "d05-aws-cost",
+          "tree": "aws",
           "minutes": 30,
-          "title": "Fix 1 bug: the tool-argument parser",
-          "brief": "A scripted fake call_model sends tool arguments as JSON strings, the way many real APIs do. A no-argument tool arrives with an empty string, and the loop dies. Exactly one line is wrong. AI autocomplete off, docs allowed (the json module page is fair game).",
-          "code": "import json\n\ndef lookup(sku):\n    return {\"A1\": \"widget\", \"B2\": \"gadget\"}.get(sku, \"unknown\")\n\ndef list_skus():\n    return [\"A1\", \"B2\"]\n\ndef convert(amount, rate=1.0):\n    return round(amount * rate, 2)\n\nTOOLS = {\"lookup\": lookup, \"list_skus\": list_skus, \"convert\": convert}\n\n# Like many real APIs, the model sends tool arguments as a JSON-encoded\n# string. A tool that takes no arguments arrives with an empty string.\nREPLIES = [\n    {\"tool\": \"lookup\", \"arguments\": '{\"sku\": \"B2\"}'},\n    {\"tool\": \"list_skus\", \"arguments\": \"\"},\n    {\"tool\": \"convert\", \"arguments\": '{\"amount\": 12, \"rate\": 1.5}'},\n    {\"final\": \"B2 is a gadget; 12 at 1.5 is 18.0\"},\n]\n\ndef call_model(messages):\n    return REPLIES[sum(1 for m in messages if m[\"role\"] == \"assistant\")]\n\ndef parse_args(raw):\n    \"\"\"Turn the model's argument string into a dict of keyword arguments.\"\"\"\n    if raw is None:\n        return {}\n    args = json.loads(raw)\n    if not isinstance(args, dict):\n        raise TypeError(f\"arguments must be a JSON object, got {type(args).__name__}\")\n    return args\n\ndef run(task, max_turns=6):\n    messages = [{\"role\": \"user\", \"content\": task}]\n    results = []\n    for turn in range(1, max_turns + 1):\n        reply = call_model(messages)\n        messages.append({\"role\": \"assistant\", \"content\": reply})\n        if \"final\" in reply:\n            return reply[\"final\"], results\n        args = parse_args(reply[\"arguments\"])\n        try:\n            result = TOOLS[reply[\"tool\"]](**args)\n        except TypeError as e:\n            result = {\"error\": str(e)}\n        print(turn, reply[\"tool\"], args, \"->\", result)\n        results.append(result)\n        messages.append({\"role\": \"tool\", \"content\": result})\n    return \"turn cap\", results\n\nfinal, results = run(\"describe B2 and convert 12\")\nassert results == [\"gadget\", [\"A1\", \"B2\"], 18.0], results\nprint(\"PASS:\", final)\n",
+          "title": "Tutorials Dojo: 10 questions on Design Cost-Optimized Architectures",
+          "brief": "No check-in has given a score yet, so today rotates to the one SAA-C03 domain not yet drilled: Design Cost-Optimized Architectures. If you already know your weakest domain from the diagnostic, use that instead.",
           "tasks": [
-            "Save the code as fix04.py. Run python3 fix04.py; echo $? and write down the exit code and the last line of the traceback.",
-            "The traceback ends inside json. Name the line in fix04.py that is actually wrong (not the line that raises), and say in one sentence why the empty string got past it.",
-            "Make the smallest fix: change one line in parse_args. Do not touch REPLIES, the tools, run() or the final assert.",
-            "One line: why wrapping parse_args in try/except json.JSONDecodeError and returning the error to the model is the wrong fix here. Try it if unsure.",
-            "Under parse_args, add one assert that would have caught this bug before the loop ever ran."
+            "In your Tutorials Dojo SAA-C03 portal, open the domain or topic quiz for Design Cost-Optimized Architectures (or your weakest domain) and answer 10 questions without looking anything up.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "Type your score (x/10) and the missed topics into the check-in's TD fields."
           ],
-          "done_condition": "python3 fix04.py prints 4 lines ending in 'PASS: B2 is a gadget; 12 at 1.5 is 18.0', echo $? prints 0, and parse_args differs from the original by one line (plus your new assert).",
-          "answer_key": [
-            "Buggy run (Python 3.13, exit code 1): prints '1 lookup {'sku': 'B2'} -> gadget', then the traceback ends 'json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)', raised from args = json.loads(raw) in parse_args.",
-            "The wrong line is 'if raw is None:'. The no-argument tool sends \"\", which is not None, so it reaches json.loads, and an empty string is not valid JSON.",
-            "Fix: 'if not raw:' (or 'if raw in (None, \"\"):'). Real output after the fix, exit code 0: '1 lookup {'sku': 'B2'} -> gadget' / '2 list_skus {} -> ['A1', 'B2']' / '3 convert {'amount': 12, 'rate': 1.5} -> 18.0' / 'PASS: B2 is a gadget; 12 at 1.5 is 18.0'.",
-            "The wrong fix (catching JSONDecodeError and returning it as the tool result) was run too: exit code 1, 'AssertionError: ['gadget', {'error': 'Expecting value: line 1 column 1 (char 0)'}, 18.0]'. The model did nothing wrong: \"\" is its legitimate way of saying 'no arguments', so the parser must accept it. Returning errors to the model is for genuinely malformed JSON (Day 15).",
-            "A guard test: assert parse_args(\"\") == {} (also worth: assert parse_args(None) == {}). Note JSONDecodeError is a subclass of ValueError, so it was never going to be caught by the loop's except TypeError.",
-            "Edge to think about: '   ' (whitespace only) is truthy and still crashes json.loads. 'if not raw or not raw.strip():' covers it, but that is beyond today's one-line fix."
-          ]
+          "done_condition": "The check-in has a score out of 10 and one written line for every miss."
         }
       ]
     },
@@ -96,49 +84,62 @@
       "minutes": 90,
       "xp": 325,
       "tree_xp": {
-        "python": 100,
-        "aws": 115,
-        "wargames": 110
+        "python": 120,
+        "aws": 100,
+        "wargames": 105
       },
       "quests": [
         {
-          "id": "d04-wg-token-expiry",
-          "tree": "wargames",
+          "id": "d05-py-fill-dispatch",
+          "tree": "python",
           "minutes": 25,
-          "title": "War-Game 4: dies every hour, on the hour",
-          "brief": "A customer's integration with your agent fails every hour, a restart fixes it, and they want permanent access keys. Set a 20-minute timer. Evidence is in the code block. Today's intel card helps.",
-          "code": "# Customer: your agent runs on EC2 in YOUR account (111122223333) and reads their\n#           S3 bucket by assuming role AgentDataReader in THEIR account (444455556666).\n# Quote: \"Your agent dies every hour, on the hour. We raised the role's max session\n#         duration to 12 hours last Tuesday and nothing changed. Just send us IAM user\n#         access keys that never expire and we'll paste them in.\"\n\n$ journalctl -u agent --utc --since \"2026-11-30 01:00\" --no-pager | grep -E 'assumed|ERROR|Started' | head -7\nNov 30 01:00:03 ip-10-20-4-23 systemd[1]: Started agent.service - Data agent.\nNov 30 01:00:04 ip-10-20-4-23 agent[3104]: INFO assumed arn:aws:iam::444455556666:role/AgentDataReader session=agent-1 expires=2026-11-30T02:00:04+00:00\nNov 30 02:00:19 ip-10-20-4-23 agent[3104]: ERROR s3 get_object failed: An error occurred (ExpiredToken) when calling the GetObject operation: The provided token has expired.\nNov 30 02:00:21 ip-10-20-4-23 agent[3104]: ERROR s3 get_object failed: An error occurred (ExpiredToken) when calling the GetObject operation: The provided token has expired.\nNov 30 02:14:40 ip-10-20-4-23 systemd[1]: Started agent.service - Data agent.\nNov 30 02:14:41 ip-10-20-4-23 agent[3377]: INFO assumed arn:aws:iam::444455556666:role/AgentDataReader session=agent-1 expires=2026-11-30T03:14:41+00:00\nNov 30 03:14:58 ip-10-20-4-23 agent[3377]: ERROR s3 get_object failed: An error occurred (ExpiredToken) when calling the GetObject operation: The provided token has expired.\n\n$ aws sts get-caller-identity          # on the agent host, no profile set\n{\n    \"UserId\": \"AROAEXAMPLEID12345678:i-0abc123def4567890\",\n    \"Account\": \"111122223333\",\n    \"Arn\": \"arn:aws:sts::111122223333:assumed-role/agent-ec2-role/i-0abc123def4567890\"\n}\n\n$ aws iam get-role --role-name AgentDataReader --query 'Role.MaxSessionDuration' --profile customer-admin\n43200\n\n$ sed -n '12,22p' agent/creds.py\ndef customer_session(cfg):\n    sts = boto3.client(\"sts\")\n    creds = sts.assume_role(RoleArn=cfg.role_arn, RoleSessionName=\"agent-1\")[\"Credentials\"]\n    log.info(\"assumed %s session=agent-1 expires=%s\", cfg.role_arn,\n             creds[\"Expiration\"].isoformat())\n    return boto3.Session(\n        aws_access_key_id=creds[\"AccessKeyId\"],\n        aws_secret_access_key=creds[\"SecretAccessKey\"],\n        aws_session_token=creds[\"SessionToken\"],\n    )",
+          "title": "Fill about 10 lines: the tool dispatch map",
+          "brief": "A scripted fake model calls three tools, plus one that does not exist, with good, wrong and broken arguments. Fill the two FILL blocks so dispatch never raises and every failure goes back to the model as {\"error\": ...}. AI autocomplete off; the json module page and the 'Function definitions' section of the language reference are allowed.",
+          "code": "import json\n\nTOOLS = {}\n\ndef tool(fn):\n    \"\"\"Decorator: register fn in TOOLS under its own name, return fn unchanged.\"\"\"\n    # FILL 1-2\n    pass\n\n@tool\ndef add(a, b):\n    return a + b\n\n@tool\ndef upper(text):\n    return text.upper()\n\n@tool\ndef now():\n    return \"2026-12-01T09:00:00+08:00\"\n\ndef dispatch(name, raw_args):\n    \"\"\"Run one tool call. Never raises: every failure comes back as {\"error\": ...}.\"\"\"\n    # FILL 3-4:  unknown tool        -> {\"error\": \"unknown tool: <name>\"}\n    # FILL 5-8:  raw_args is a JSON string, \"\" means no arguments;\n    #            invalid JSON         -> {\"error\": \"bad arguments: <exception text>\"}\n    # FILL 9-12: call the tool with keyword arguments;\n    #            TypeError            -> {\"error\": \"<exception text>\"}\n    #            success              -> {\"result\": <return value>}\n    pass\n\n# Scripted fake model: no API key, no network.\nREPLIES = [\n    {\"tool\": \"add\", \"arguments\": '{\"a\": 2, \"b\": 3}'},\n    {\"tool\": \"upper\", \"arguments\": '{\"txt\": \"ok\"}'},\n    {\"tool\": \"delete_all\", \"arguments\": \"{}\"},\n    {\"tool\": \"now\", \"arguments\": \"\"},\n    {\"tool\": \"upper\", \"arguments\": '{\"text\": \"ok\"'},\n    {\"tool\": \"upper\", \"arguments\": '{\"text\": \"ok\"}'},\n    {\"final\": \"done: 5, OK\"},\n]\n\ndef call_model(messages):\n    return REPLIES[sum(1 for m in messages if m[\"role\"] == \"assistant\")]\n\ndef run(task, max_turns=8):\n    messages = [{\"role\": \"user\", \"content\": task}]\n    log = []\n    for turn in range(1, max_turns + 1):\n        reply = call_model(messages)\n        messages.append({\"role\": \"assistant\", \"content\": reply})\n        if \"final\" in reply:\n            return reply[\"final\"], log\n        out = dispatch(reply[\"tool\"], reply[\"arguments\"])\n        print(turn, reply[\"tool\"], \"->\", out)\n        log.append(out)\n        messages.append({\"role\": \"tool\", \"content\": json.dumps(out)})\n    return \"turn cap\", log\n\nassert set(TOOLS) == {\"add\", \"upper\", \"now\"}, TOOLS\nassert add(1, 2) == 3, \"the decorator must hand the function back\"\nfinal, log = run(\"add 2 and 3, then shout ok\")\nassert [(\"result\" in o) for o in log] == [True, False, False, True, False, True], log\nassert log[0] == {\"result\": 5} and log[5] == {\"result\": \"OK\"}, log\nassert log[2] == {\"error\": \"unknown tool: delete_all\"}, log[2]\nassert log[4][\"error\"].startswith(\"bad arguments:\"), log[4]\nprint(\"PASS:\", final)\n",
           "tasks": [
-            "From the log lines alone, write the exact relationship between each 'expires=' value and the next ExpiredToken error.",
-            "From get-caller-identity, name the credentials the agent uses to call AssumeRole, and what that makes the AssumeRole call.",
-            "One line each: why raising MaxSessionDuration to 43200 changed nothing (two separate reasons).",
-            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command, [Fix] the minimal reversible remediation.",
-            "One line to the customer: why long-term IAM user keys are the wrong fix."
+            "Save the code as fill05.py. Run python3 fill05.py; echo $? and write down the exit code and which assert fails first.",
+            "Fill FILL 1-2 in tool(): register the function and hand it back. Run again.",
+            "Fill FILL 3-12 in dispatch(), about 10 lines. Use no bare except and no except Exception.",
+            "One line: why must dispatch return errors instead of raising them in an agent loop?",
+            "One line: the guard assert add(1, 2) == 3 is there for a reason. Which mistake in tool() would pass every other check without it?"
           ],
-          "done_condition": "Four RCA bullets are written, [C] holds only facts from the evidence, [?] is one command, and [Fix] uses no long-term keys.",
+          "done_condition": "python3 fill05.py prints 6 numbered lines and 'PASS: done: 5, OK', echo $? prints 0, and dispatch contains no bare except or except Exception.",
           "answer_key": [
-            "Every failure lands seconds after the session's Expiration (02:00:04 then 02:00:19; 03:14:41 then 03:14:58). A restart re-assumes the role and buys exactly one more hour.",
-            "The agent's default credentials are the EC2 instance profile role (assumed-role/agent-ec2-role/i-...). Assuming AgentDataReader with them is role chaining.",
-            "Reason 1: the code never passes DurationSeconds, so it gets the 3600-second default whatever the role allows. Reason 2: even if it asked for more, a chained session is capped at one hour and can't be increased.",
-            "[C] The agent assumes AgentDataReader once at startup, with no DurationSeconds, using the EC2 instance role. Each session expires one hour later and the next S3 call fails with ExpiredToken. A restart fixes it for one hour. The role's MaxSessionDuration is 43200. creds.py copies the keys into a boto3.Session.",
-            "[I] The credentials are never renewed: static keys passed to boto3.Session have no refresh path. The session can't last longer than one hour because it is a chained role session, so the customer's MaxSessionDuration change could never help.",
-            "[?] journalctl -u agent --utc --since -7d --no-pager | grep -E 'expires=|ExpiredToken' : if every ExpiredToken over the week follows an expires= time by seconds, expiry without renewal is confirmed (as opposed to clock skew or a revoked session).",
-            "[Fix] Let the SDK own the credentials: add a profile with role_arn = arn:aws:iam::444455556666:role/AgentDataReader and credential_source = Ec2InstanceMetadata, and build the session with boto3.Session(profile_name=...). The SDK renews automatically. Reversible: revert creds.py and remove the profile. The customer can set MaxSessionDuration back to 3600.",
-            "Long-term keys: a secret that never expires, now sitting in a second company's config, with rotation on nobody's calendar. The temporary-credentials design is correct; only the renewal is missing."
+            "Unfilled skeleton (Python 3.13): exit code 1, 'AssertionError: {}' from assert set(TOOLS) == {\"add\", \"upper\", \"now\"}, because tool() returns None and registers nothing.",
+            "tool(): TOOLS[fn.__name__] = fn, then return fn.",
+            "dispatch(): if name not in TOOLS: return {\"error\": f\"unknown tool: {name}\"} / try: args = json.loads(raw_args) if raw_args else {} / except json.JSONDecodeError as e: return {\"error\": f\"bad arguments: {e}\"} / try: return {\"result\": TOOLS[name](**args)} / except TypeError as e: return {\"error\": str(e)}",
+            "Real output of that solution, exit code 0: 1 add -> {'result': 5} / 2 upper -> {'error': \"upper() got an unexpected keyword argument 'txt'. Did you mean 'text'?\"} / 3 delete_all -> {'error': 'unknown tool: delete_all'} / 4 now -> {'result': '2026-12-01T09:00:00+08:00'} / 5 upper -> {'error': \"bad arguments: Expecting ',' delimiter: line 1 column 14 (char 13)\"} / 6 upper -> {'result': 'OK'} / PASS: done: 5, OK",
+            "Tested wrong versions: json.loads(raw_args) with no empty-string check fails the second assert (turn 4 becomes 'bad arguments: Expecting value: line 1 column 1 (char 0)'); catching KeyError instead of TypeError crashes on turn 2 with TypeError: upper() got an unexpected keyword argument 'txt'. Both exit 1.",
+            "Why return errors: the model can read 'unknown tool' or 'did you mean text' and correct itself next turn (turn 6 does exactly that); a raised exception kills the whole run and throws that chance away.",
+            "Guard assert: forgetting 'return fn' still fills TOOLS, so dispatch works, but the decorator replaces add, upper and now with None. Without the guard everything passes; with it you get exit 1, TypeError: 'NoneType' object is not callable.",
+            "Note: the wording 'Did you mean 'text'?' is new in recent Python versions; older versions stop after 'txt'. That is why the asserts check keys, not full error text."
           ]
         },
         {
-          "id": "d04-aws-performing",
-          "tree": "aws",
+          "id": "d05-wg-rate-limit",
+          "tree": "wargames",
           "minutes": 20,
-          "title": "Tutorials Dojo: 10 questions on Design High-Performing Architectures",
-          "brief": "No check-in has given a score yet, so today rotates to the next SAA-C03 domain not yet drilled: Design High-Performing Architectures. If you know your weakest domain from the diagnostic, use it instead.",
+          "title": "War-Game 5: a third of the records vanish, the job says SUCCESS",
+          "brief": "A customer's nightly enrichment job lost coordinates on 640 of 2,000 records after a release, and the vendor swears their API is fine. Set a 20-minute timer. Evidence is in the code block. Today's intel card helps.",
+          "code": "# Customer: your agent enriches their nightly export (2,000 address records) by calling\n#           a geocoding vendor's API. All workers share ONE vendor API key.\n# Quote: \"Since Thursday's release about a third of the records come back with no\n#         coordinates, but the job still says SUCCESS. The vendor says their API is\n#         healthy. Can you just raise the retries to 10?\"\n\n$ git diff HEAD~1 -- deploy/agent.env        # Thursday's release\n-ENRICH_WORKERS=4\n+ENRICH_WORKERS=16\n\n$ for f in enrich-2026-11-25.log enrich-2026-11-30.log; do\n>   echo \"$f ok=$(grep -c 'status=200' $f) throttled=$(grep -c 'status=429' $f) gave_up=$(grep -c 'gave up' $f)\"\n> done\nenrich-2026-11-25.log ok=2000 throttled=0 gave_up=0\nenrich-2026-11-30.log ok=1360 throttled=2331 gave_up=640\n\n$ grep -E 'rec=1188 |job finished' enrich-2026-11-30.log\n2026-11-30T10:02:11.204Z worker=7 rec=1188 GET /v2/geocode status=429 retry_after=2 attempt=1\n2026-11-30T10:02:11.309Z worker=7 rec=1188 GET /v2/geocode status=429 retry_after=2 attempt=2\n2026-11-30T10:02:11.412Z worker=7 rec=1188 GET /v2/geocode status=429 retry_after=2 attempt=3\n2026-11-30T10:02:11.413Z worker=7 rec=1188 WARN gave up after 3 attempts, coords=None\n2026-11-30T10:04:52.880Z INFO job finished records=2000 status=SUCCESS exit=0\n\n$ curl -sS -i -H \"Authorization: Bearer $GEO_KEY\" \\\n    'https://api.geo-vendor.example/v2/geocode?q=1+Main+St'    # run while the job was live\nHTTP/2 429\ncontent-type: application/json\nretry-after: 2\nx-ratelimit-limit: 10\nx-ratelimit-remaining: 0\n\n{\"error\":\"rate_limited\",\"message\":\"limit is 10 requests per second per API key\"}\n\n$ sed -n '30,41p' agent/enrich.py\ndef geocode(session, rec_id, addr):\n    for attempt in range(1, 4):\n        r = session.get(URL, params={\"q\": addr}, timeout=5)\n        log.info(\"rec=%s GET /v2/geocode status=%s retry_after=%s attempt=%s\",\n                 rec_id, r.status_code, r.headers.get(\"Retry-After\"), attempt)\n        if r.status_code == 200:\n            return r.json()[\"coords\"]\n        time.sleep(0.1)\n    log.warning(\"rec=%s WARN gave up after 3 attempts, coords=None\", rec_id)\n    return None          # caller writes the record anyway; the job still exits 0",
           "tasks": [
-            "In your Tutorials Dojo SAA-C03 portal, open the domain or topic quiz for Design High-Performing Architectures (or your weakest domain) and answer 10 questions without looking anything up.",
-            "For each miss, write one line: why the distractor looked right to you.",
-            "Type your score (x/10) and the missed topics into the check-in's TD fields."
+            "From the log lines for rec=1188 alone: how long did the client wait between attempts, and how long did the vendor ask it to wait?",
+            "Compare the two runs' counts. What changed between them, and roughly what request rate per second did each run ask the vendor for, given the limit in the curl output?",
+            "Name the second defect that turned a throttling problem into silent data loss.",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command, [Fix] the minimal reversible remediation.",
+            "One line to the customer: why raising retries to 10 makes it worse."
           ],
-          "done_condition": "The check-in has a score out of 10 and one written line for every miss."
+          "done_condition": "Four RCA bullets are written, [C] holds only facts from the evidence, [?] is one command, and [Fix] does not raise the retry count.",
+          "answer_key": [
+            "About 0.1 s between attempts (11.204, 11.309, 11.412), so all three attempts land inside 0.21 s. The vendor sent retry-after: 2, asking for 2 seconds. Every retry hit the same rate-limit window.",
+            "Only ENRICH_WORKERS changed, 4 to 16, against one key limited to 10 requests per second. The 4-worker run had zero 429s, so it stayed under 10/s; four times the workers asks for roughly four times the rate, well over the limit.",
+            "Second defect: after 3 failures geocode() returns None, the caller writes the record anyway, and the job exits 0 with status=SUCCESS. Throttling became silent data loss.",
+            "[C] Since ENRICH_WORKERS went from 4 to 16, the job gets 429 responses (2,331 on 30 Nov, 0 on 25 Nov) with retry-after: 2 and x-ratelimit-limit: 10. The client retries after 0.1 s, ignores Retry-After, gives up after 3 attempts, and stores coords=None. 640 records were lost and the job reported SUCCESS, exit 0.",
+            "[I] Sixteen workers on one key exceed the vendor's 10 requests per second limit. Retries 0.1 s apart land in the same window and fail too, and the give-up path hides the loss. The vendor is healthy; it is enforcing its documented limit.",
+            "[?] grep -o '^2026-11-30T[0-9:]*' enrich-2026-11-30.log | sort | uniq -c | sort -rn | head -3 : requests per second from the client's own log. Peaks well above 10 confirm the client is over the limit (rather than the vendor throttling below its stated limit).",
+            "[Fix] Set ENRICH_WORKERS back to 4 (one line, reversible) and re-run only the 640 records with coords=None. Then, as follow-ups: one shared rate limiter under 10 req/s across workers, honour Retry-After with backoff and jitter, and make the job exit non-zero (or list failed records) when any record gives up.",
+            "To the customer: ten retries 0.1 s apart still finish inside the 2-second window the vendor asked for, so they all fail and add more load against the same limit; the fix is to send fewer requests and wait as told, not to ask more often."
+          ]
         }
       ]
     }
