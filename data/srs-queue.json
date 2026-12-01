@@ -86,6 +86,16 @@
       "due_date": "2026-12-04",
       "q": "An AWS SDK client in standard mode with default settings gets ThrottlingException on every attempt of one call. How many requests reach the service, and what stops the SDK retrying at all when many calls from that client keep failing?",
       "a": "Three: the first request plus two retries (max_attempts 3 counts the first). The retry quota: a per-client token budget that drains on failed attempts; at zero the SDK stops retrying and returns errors directly to your code."
+    },
+    {
+      "id": "intel-2026-12-02",
+      "tree": "wargames",
+      "source": "intel",
+      "created": "2026-12-01",
+      "interval_days": 3,
+      "due_date": "2026-12-05",
+      "q": "A table has a btree index on email. The app changes its query to WHERE lower(email) = lower($1). Why does EXPLAIN now show a Seq Scan, what one statement fixes it, and what does that fix cost?",
+      "a": "An index on email only serves conditions on email itself; the planner can't use it for the expression lower(email). Fix: CREATE INDEX CONCURRENTLY ... ON accounts (lower(email)); the query must use the same expression. Cost: lower(email) is computed and stored on every insert and non-HOT update, so writes get slightly slower."
     }
   ]
 }
