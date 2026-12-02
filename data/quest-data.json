@@ -1,30 +1,30 @@
 {
   "schema": 1,
-  "date": "2026-12-02",
-  "day": 6,
-  "phase": "fill",
+  "date": "2026-12-03",
+  "day": 7,
+  "phase": "boss",
   "headline": {
-    "quick": "5 quick AWS questions on database performance: replicas, proxy, cache",
-    "dungeon": "Fill retry with exponential backoff; login slows 5000x after a lower(); 10-q TD quiz"
+    "quick": "Mini-boss warm-up: trace 5 tool-argument parses by hand",
+    "dungeon": "Mini-bosses: timed rootless-Podman war-game, tool-call script, 15-q TD quiz"
   },
   "intel": {
-    "title": "An index on a column does not serve a function of that column",
+    "title": "Rootless Podman: your UID is root in the container, and the image's user is not you",
     "bullets": [
-      "A btree index on email stores email. A query on lower(email) asks about a different value, so the planner can't use that index and falls back to a scan.",
-      "PostgreSQL can index the expression itself: CREATE INDEX ... ON accounts (lower(email)). The docs use exactly this for case-insensitive lookups.",
-      "The query must use the same expression as the index. WHERE lower(email) = 'value' can use it; WHERE email ILIKE 'value' cannot.",
-      "Expression indexes cost writes: the expression is computed for every insert and non-HOT update. Reads do not recompute it, because the result is stored in the index.",
-      "Declared UNIQUE, an index on lower(email) also blocks emails that differ only in case: a constraint a plain unique constraint can't express."
+      "With no --userns set, rootless Podman uses the host mode: your host account appears as UID 0 inside the container. A directory you own on the host shows as owned by root in there.",
+      "An image with USER 1000 does not run as you. It runs as a different, unprivileged UID from your subordinate range, so it can't write a directory you own, even with a correct :Z label and no SELinux denial.",
+      "--userns=keep-id maps your UID:GID to the same values inside the container. keep-id:uid=1000,gid=1000 maps your account to the image's own user instead.",
+      "keep-id is a per-run flag: remove it and the old mapping is back. Nothing on the host is chowned or chmodded.",
+      "The Podman troubleshooting guide lists both causes for a volume 'Permission denied': SELinux (fix with :Z) and user namespaces (fix with keep-id). Check which one before you fix."
     ],
     "source": {
-      "title": "PostgreSQL Documentation: 11.7. Indexes on Expressions",
-      "url": "https://www.postgresql.org/docs/current/indexes-expressional.html"
+      "title": "Podman documentation: --userns (container) option",
+      "url": "https://docs.podman.io/en/v4.6.1/markdown/options/userns.container.html"
     },
-    "why": "Tonight's war-game is a one-line query change that turned a 0.07 ms login into a 300 ms table scan; spotting the expression mismatch in a plan is a five-second diagnosis that saves a pointless instance upgrade.",
+    "why": "Tonight's mini-boss war-game looks exactly like Day 1, but the label is already right; knowing the two causes of a rootless volume 'Permission denied' stops you shipping the wrong fix (or --privileged) under time pressure.",
     "question": {
-      "id": "intel-2026-12-02",
-      "q": "A table has a btree index on email. The app changes its query to WHERE lower(email) = lower($1). Why does EXPLAIN now show a Seq Scan, what one statement fixes it, and what does that fix cost?",
-      "a": "An index on email only serves conditions on email itself; the planner can't use it for the expression lower(email). Fix: CREATE INDEX CONCURRENTLY ... ON accounts (lower(email)); the query must use the same expression. Cost: lower(email) is computed and stored on every insert and non-HOT update, so writes get slightly slower."
+      "id": "intel-2026-12-03",
+      "q": "Rootless Podman, host user UID 1500, /etc/subuid gives that user 231072:65536. The image runs as USER 1000. Which host UID does the container process run as, and what does --userns=keep-id:uid=1000,gid=1000 change?",
+      "a": "Host UID 232071: container UID 0 is 1500, and container UIDs 1 to 65536 map to 231072 onwards, so 1000 maps to 231072 + 999. keep-id:uid=1000,gid=1000 maps host 1500 to container 1000, so the process acts as svc-agent on the host and can write directories that account owns."
     }
   },
   "tiers": {
@@ -32,29 +32,27 @@
       "minutes": 15,
       "xp": 50,
       "tree_xp": {
-        "aws": 50
+        "python": 50
       },
       "quests": [
         {
-          "id": "d06-aws-micro",
-          "tree": "aws",
+          "id": "d07-py-micro",
+          "tree": "python",
           "minutes": 9,
-          "title": "Micro-drill: 5 questions on database performance",
-          "brief": "Original questions, no lookups. One line per answer. They set up tonight's slow-database war-game: most 'the database is too small' tickets have a cheaper answer.",
+          "title": "Micro-drill: trace 5 tool-argument parses by hand",
+          "brief": "Warm-up for tonight's Python mini-boss. Do not run it first. Write what each of the 5 print lines shows, then run it and compare.",
+          "code": "import json\n\ndef parse(raw):\n    try:\n        args = json.loads(raw)\n    except json.JSONDecodeError:\n        return \"bad json\"\n    if not isinstance(args, dict):\n        return \"not an object\"\n    return sorted(args)\n\nprint(1, parse('{\"b\": 1, \"a\": 2}'))\nprint(2, parse('[1, 2]'))\nprint(3, parse(\"{'a': 1}\"))\nprint(4, parse('null'))\nprint(5, parse('{\"a\": 1, \"a\": 2}'))\n",
           "tasks": [
-            "Q1. An RDS for PostgreSQL Multi-AZ DB instance deployment (one standby) is CPU-bound on reporting queries. Can you point the reports at the standby? If not, what do you add?",
-            "Q2. A read replica is added and a user updates their profile, then the next page (read from the replica) shows the old value. Why, and what is the simplest routing fix for that one read?",
-            "Q3. Hundreds of Lambda invocations open new database connections and the RDS instance hits max_connections. Which managed AWS service sits in front of RDS to pool and share connections?",
-            "Q4. The same product-catalogue query runs thousands of times a minute and its result changes once an hour. Which service and caching pattern cut the database load most?",
-            "Q5. An Aurora PostgreSQL cluster has a writer and three Aurora Replicas. Which endpoint should read-only traffic use, and what does it do with connections?"
+            "Without running it, write the 5 lines this script prints.",
+            "Save it as quick07.py, run python3 quick07.py and mark each of your lines right or wrong.",
+            "One line: line 4 parses fine as JSON. Why is it still rejected, and what would crash later without that check?"
           ],
-          "done_condition": "You wrote 5 one-line answers and at least 4 match the answer key.",
+          "done_condition": "You wrote 5 predicted lines before running the script and at least 4 match its real output.",
           "answer_key": [
-            "Q1. No. The standby of a Multi-AZ DB instance deployment does not serve read traffic; it is only for failover. Add a read replica and send the reports there.",
-            "Q2. Replication to read replicas is asynchronous, so the replica lags the primary. Read the user's own just-written data from the primary (read-your-writes), and send the rest to the replica.",
-            "Q3. Amazon RDS Proxy. It pools and shares database connections, so a burst of Lambda invocations does not open a new connection each.",
-            "Q4. Amazon ElastiCache with cache-aside (lazy loading): read the cache first, on a miss query the database and write the result with a TTL of about an hour.",
-            "Q5. The reader endpoint. It spreads new connections across the Aurora Replicas (load balancing per connection, not per query)."
+            "Real output (Python 3.13), exit code 0: 1 ['a', 'b'] / 2 not an object / 3 bad json / 4 not an object / 5 ['a']",
+            "Line 3: single quotes are not JSON, so json.loads raises JSONDecodeError.",
+            "Line 4: 'null' is valid JSON and parses to None, which is not a dict. Without the isinstance check, tool(**None) would raise TypeError later, away from the parse boundary.",
+            "Line 5: duplicate keys are accepted and the last value wins, so the result has one key, 'a' (its value is 2)."
           ]
         }
       ]
@@ -63,34 +61,36 @@
       "minutes": 45,
       "xp": 150,
       "tree_xp": {
-        "aws": 50,
-        "python": 100
+        "python": 50,
+        "wargames": 100
       },
       "quests": [
         {
-          "id": "d06-py-fill-backoff",
-          "tree": "python",
+          "id": "d07-wg-boss",
+          "tree": "wargames",
           "minutes": 30,
-          "title": "Fill about 10 lines: retry with exponential backoff",
-          "brief": "A scripted fake model fails with 500s, 429s and a 400. Fill backoff() and call_with_retry() so retries wait longer each time, respect the server's retry_after, never retry a bad request, and never sleep after the last attempt. sleep and jitter are passed in, so the tests run instantly and give the same numbers every time. AI autocomplete off; the docs pages for the random module and the try statement are allowed.",
-          "code": "import random\nimport time\n\n\nclass TransientError(Exception):\n    \"\"\"500, 503 or a dropped connection: safe to retry.\"\"\"\n\n\nclass RateLimited(Exception):\n    \"\"\"429: safe to retry, and the server says how long to wait.\"\"\"\n    def __init__(self, retry_after):\n        super().__init__(f\"429, retry after {retry_after}s\")\n        self.retry_after = retry_after\n\n\nclass BadRequest(Exception):\n    \"\"\"400: the request itself is wrong. Retrying cannot help.\"\"\"\n\n\nRETRYABLE = (TransientError, RateLimited)\n\n\ndef backoff(attempt, base=0.5, cap=8.0):\n    \"\"\"Ceiling for the wait after failed attempt number `attempt` (1, 2, 3...).\"\"\"\n    # FILL 1: base doubled per attempt, never above cap\n    pass\n\n\ndef call_with_retry(fn, max_attempts=4, sleep=None, jitter=None):\n    \"\"\"Call fn() until it succeeds and return its result.\n    Before each retry wait jitter(backoff(attempt)), but never less than a\n    RateLimited error's retry_after. Never sleep after the last attempt:\n    re-raise the last error instead. Non-retryable errors propagate at once.\"\"\"\n    sleep = sleep or time.sleep\n    jitter = jitter or (lambda ceiling: random.uniform(0, ceiling))\n    # FILL 2-10\n    pass\n\n\n# Scripted fake model: no API key, no network.\ndef scripted(outcomes):\n    calls = []\n    def call_model():\n        out = outcomes[len(calls)]\n        calls.append(out)\n        if isinstance(out, Exception):\n            raise out\n        return out\n    return call_model, calls\n\n\ndef scenario(label, outcomes, **kw):\n    call_model, calls = scripted(outcomes)\n    sleeps = []\n    try:\n        result = call_with_retry(call_model, sleep=sleeps.append, jitter=lambda c: c, **kw)\n    except Exception as e:\n        result = f\"raised {type(e).__name__}\"\n    print(f\"{label}: {result} | calls={len(calls)} sleeps={sleeps}\")\n    return result, len(calls), sleeps\n\n\nassert [backoff(n) for n in range(1, 7)] == [0.5, 1.0, 2.0, 4.0, 8.0, 8.0], [backoff(n) for n in range(1, 7)]\nT, R = TransientError, RateLimited\nassert scenario(\"A\", [T(), T(), \"ok\"]) == (\"ok\", 3, [0.5, 1.0])\nassert scenario(\"B\", [R(3), T(), R(0.2), \"ok\"]) == (\"ok\", 4, [3, 1.0, 2.0])\nassert scenario(\"C\", [BadRequest(), \"ok\"]) == (\"raised BadRequest\", 1, [])\nassert scenario(\"D\", [T(), T(), T(), T(), \"ok\"]) == (\"raised TransientError\", 4, [0.5, 1.0, 2.0])\nassert scenario(\"E\", [T()] * 6 + [\"ok\"], max_attempts=7) == (\"ok\", 7, [0.5, 1.0, 2.0, 4.0, 8.0, 8.0])\n\nrandom.seed(6)\ncall_model, calls = scripted([T()] * 5 + [\"ok\"])\nwaits = []\nassert call_with_retry(call_model, max_attempts=6, sleep=waits.append) == \"ok\"\nassert len(waits) == 5 and all(0 <= w <= backoff(i) for i, w in enumerate(waits, 1)), waits\nprint(\"F: real jitter\", [round(w, 2) for w in waits])\nprint(\"PASS\")\n",
+          "title": "Mini-boss war-game: the non-root image cannot write (timed, 30 minutes)",
+          "brief": "Week-one mini-boss. Set a 30-minute timer before you read the evidence, no lookups until the brief is written. It looks like War-Game 1, which is the trap: read every line before you decide. Today's intel card helps.",
+          "code": "# Customer: platform team, RHEL 9, rootless Podman, service account svc-agent.\n# Quote: \"We kept last week's :Z fix and agent 1.4 ran fine. Our scanner flagged\n#         the image for running as root, so you shipped 1.5 with a non-root\n#         user, and now it dies on start. Security will not let us chmod 777\n#         again. Should we just add --privileged?\"\n\n$ podman --version\npodman version 5.4.0\n\n$ podman run --rm -v /srv/agent-data:/data:Z registry.example/agent:1.5\nPermissionError: [Errno 13] Permission denied: '/data/state.db'\n\n$ podman image inspect --format '{{.Config.User}}' registry.example/agent:1.4\n                                   # (prints an empty line)\n$ podman image inspect --format '{{.Config.User}}' registry.example/agent:1.5\n1000\n\n$ id svc-agent\nuid=1500(svc-agent) gid=1500(svc-agent) groups=1500(svc-agent)\n\n$ grep svc-agent /etc/subuid /etc/subgid\n/etc/subuid:svc-agent:231072:65536\n/etc/subgid:svc-agent:231072:65536\n\n$ ls -ldnZ /srv/agent-data\ndrwxr-xr-x. 2 1500 1500 system_u:object_r:container_file_t:s0:c214,c881 4096 Dec  2 08:10 /srv/agent-data\n\n$ sudo ausearch -m avc -ts recent\n<no matches>\n\n$ podman run --rm -v /srv/agent-data:/data:Z --entrypoint sh registry.example/agent:1.5 \\\n    -c 'id; stat -c \"%u:%g %A\" /data'\nuid=1000(agent) gid=1000(agent) groups=1000(agent)\n0:0 drwxr-xr-x\n\n$ podman unshare cat /proc/self/uid_map\n         0       1500          1\n         1     231072      65536\n",
           "tasks": [
-            "Save the code as fill06.py. Run python3 fill06.py; echo $? and write down the exit code and the first failing assert.",
-            "Fill FILL 1 in backoff(): one line. Run again; the first assert should now pass.",
-            "Fill FILL 2-10 in call_with_retry(), about 9 lines. Catch RETRYABLE only: no bare except, no except Exception.",
-            "One line: scenario B sleeps 3, then 1.0, then 2.0. Why is the first wait 3 and not 0.5?",
-            "One line: what goes wrong in production if every client uses jitter=lambda c: c (no randomness) after a shared outage?"
+            "Start a 30-minute timer.",
+            "One line: why could agent 1.4 write to /srv/agent-data while 1.5 cannot, with the same directory and the same :Z?",
+            "Use the uid_map and /etc/subuid lines: which host UID does the 1.5 process (container UID 1000) actually run as, and who owns the directory on the host?",
+            "Name the two pieces of evidence that rule out SELinux this time.",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command, [Fix] the minimal reversible remediation.",
+            "One line to the customer: why --privileged is the wrong answer."
           ],
-          "done_condition": "python3 fill06.py prints lines A to F and PASS, echo $? prints 0, and call_with_retry contains no bare except or except Exception.",
+          "done_condition": "Within 30 minutes you wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command, and [Fix] uses no chmod 777, no --privileged, no root user and keeps :Z.",
           "answer_key": [
-            "Unfilled skeleton (Python 3.13): exit code 1, AssertionError: [None, None, None, None, None, None] from the first assert, because backoff() returns None.",
-            "backoff(): return min(cap, base * 2 ** (attempt - 1))",
-            "call_with_retry(): for attempt in range(1, max_attempts + 1): / try: return fn() / except RETRYABLE as e: / if attempt == max_attempts: raise / delay = jitter(backoff(attempt)) / if isinstance(e, RateLimited): delay = max(delay, e.retry_after) / sleep(delay)",
-            "Real output of that solution, exit code 0: A: ok | calls=3 sleeps=[0.5, 1.0] / B: ok | calls=4 sleeps=[3, 1.0, 2.0] / C: raised BadRequest | calls=1 sleeps=[] / D: raised TransientError | calls=4 sleeps=[0.5, 1.0, 2.0] / E: ok | calls=7 sleeps=[0.5, 1.0, 2.0, 4.0, 8.0, 8.0] / F: real jitter [0.4, 0.82, 0.97, 1.05, 0.0] / PASS",
-            "Tested wrong versions, each exit code 1: ignoring retry_after fails scenario B (sleeps [0.5, 1.0, 2.0]); sleeping before the last-attempt check fails D (sleeps [0.5, 1.0, 2.0, 4.0], a pointless 4 s wait before giving up); except Exception fails C (it retried the 400 and returned ok after 2 calls); no cap fails the first assert ([0.5, 1.0, 2.0, 4.0, 8.0, 16.0]).",
-            "Scenario B: the server sent retry_after=3. The computed backoff (0.5) is shorter, and retrying before the server's window ends just earns another 429, so the wait is max(0.5, 3) = 3.",
-            "No jitter: every client that failed together waits exactly 0.5, 1, 2 s and retries in the same instant, so the recovering service gets synchronized spikes (a thundering herd). Full jitter spreads the retries across the whole window.",
-            "Line F uses random.seed(6) and the real random.uniform; the exact numbers can differ on another Python version, which is why its assert checks only the 0..backoff range."
+            "1.4 had no USER, so it ran as container UID 0, which rootless Podman maps to svc-agent (host 1500), the directory's owner. 1.5 runs as USER 1000, a different identity.",
+            "uid_map: container 0 is host 1500; container 1 to 65536 are host 231072 to 296607. Container 1000 is host 231072 + 999 = 232071. The directory is owned by 1500 with mode drwxr-xr-x, so 232071 only gets r-x: no write. Inside, the stat shows 0:0, the container's view of host 1500.",
+            "SELinux is ruled out: the directory already carries container_file_t with MCS categories (the :Z relabel worked), and ausearch shows no AVC denials.",
+            "[C] Since 1.5 (USER 1000; 1.4 had no USER) the agent gets EACCES on /data/state.db. /srv/agent-data is 1500:1500 drwxr-xr-x with label container_file_t; no AVC denials; inside the container /data shows as 0:0 and the process is uid 1000.",
+            "[I] User-namespace mismatch, not SELinux: rootless Podman maps svc-agent to container root, and container UID 1000 is host UID 232071, which has no write permission on a directory owned by 1500.",
+            "[?] podman run --rm --userns=keep-id:uid=1000,gid=1000 -v /srv/agent-data:/data:Z --entrypoint sh registry.example/agent:1.5 -c 'stat -c %u:%g /data && touch /data/probe && echo writable' : expected 1000:1000 and 'writable'. It proves the cause and the fix in one run.",
+            "[Fix] Add --userns=keep-id:uid=1000,gid=1000 to the run line (Podman 5.4.0 supports the uid and gid sub-options). The container's user 1000 is now svc-agent on the host; nothing on the host changes, and removing the flag reverts it. Alternative: podman unshare chown -R 1000:1000 /srv/agent-data (host owner becomes 232071; undo with podman unshare chown -R 0:0), but then svc-agent can't edit those files directly on the host.",
+            "To the customer: --privileged turns off isolation (SELinux separation, seccomp, device access) but does not change the UID mapping, which is the real problem; it weakens security and still leaves UID 1000 as someone else on the host.",
+            "Not verified by a live run: Podman is not available where this quest was built. The UID arithmetic follows the uid_map format; keep-id behaviour is from the Podman --userns docs and the podman-troubleshooting(7) entry 'Can't use volume mount, get permission denied'."
           ]
         }
       ]
@@ -99,49 +99,49 @@
       "minutes": 90,
       "xp": 325,
       "tree_xp": {
-        "python": 100,
-        "aws": 120,
-        "wargames": 105
+        "python": 110,
+        "aws": 115,
+        "wargames": 100
       },
       "quests": [
         {
-          "id": "d06-aws-secure",
-          "tree": "aws",
-          "minutes": 20,
-          "title": "Tutorials Dojo: 10 questions on Design Secure Architectures",
-          "brief": "No check-in has given a score yet, and all four SAA-C03 domains have now had one pass, so the second lap starts with the heaviest-weighted domain: Design Secure Architectures. If you know your weakest domain, use it instead. Please enter the score in the check-in: from tomorrow the plan targets your real weak spots.",
+          "id": "d07-py-boss",
+          "tree": "python",
+          "minutes": 25,
+          "title": "Mini-boss: single-turn tool script from a half-skeleton",
+          "brief": "The tools, a scripted fake model and the checks are given. Write run_tool() and run_once(), about 20 lines: parse the model's tool arguments, run the tool, send every failure back to the model as an error, and stop cleanly if the model does not answer. Target 25 minutes. AI autocomplete off; only the json module page and the 'Calls' section of the language reference are allowed.",
+          "code": "import json\n\n# ---- Tools (given) ---------------------------------------------------------\nUSERS = {\"u1\": {\"name\": \"Ada\", \"plan\": \"pro\"}, \"u2\": {\"name\": \"Lin\", \"plan\": \"free\"}}\n\ndef lookup_user(user_id):\n    return USERS[user_id]                    # KeyError for an unknown id\n\ndef word_count(text):\n    return len(text.split())\n\nTOOLS = {\"lookup_user\": lookup_user, \"word_count\": word_count}\n\n\n# ---- YOUR PART: about 20 lines ---------------------------------------------\ndef run_tool(name, raw_args):\n    \"\"\"Run one tool call and return a dict. Never raises.\n    unknown tool             -> {\"error\": \"unknown tool: <name>\"}\n    raw_args not valid JSON  -> {\"error\": \"bad json: <exception text>\"}\n    JSON but not an object   -> {\"error\": \"arguments must be a JSON object\"}\n    tool raises KeyError or TypeError -> {\"error\": \"<ExceptionClassName>: <exception text>\"}\n    success                  -> {\"result\": <return value>}\"\"\"\n    # TODO\n    pass\n\n\ndef run_once(task, call_model):\n    \"\"\"Single-turn agent. Ask the model once with [user message].\n    - Reply has \"final\": return that text.\n    - Reply has \"tool\": run_tool it, append the reply as\n      {\"role\": \"assistant\", \"content\": reply} and the outcome as\n      {\"role\": \"tool\", \"content\": json.dumps(outcome)}, ask the model ONE more\n      time and return its \"final\".\n    - If that second reply has no \"final\", return \"stopped: no final answer\".\n    Never call the model a third time.\"\"\"\n    messages = [{\"role\": \"user\", \"content\": task}]\n    # TODO\n    pass\n\n\n# ---- Scripted fake model (given): no API key, no network -------------------\ndef scripted(first, second=None):\n    \"\"\"Reply 1 is `first`. Reply 2 is `second`, or by default a final answer\n    that echoes the tool message, the way a real model reads the result.\"\"\"\n    seen = []\n    def call_model(messages):\n        seen.append([m[\"role\"] for m in messages])\n        if len(seen) == 1:\n            return first\n        if second is not None:\n            return second\n        return {\"final\": \"model saw \" + messages[-1][\"content\"]}\n    return call_model, seen\n\n\ndef case(label, first, second=None):\n    call_model, seen = scripted(first, second)\n    out = run_once(\"task \" + label, call_model)\n    print(label, \"->\", out)\n    return out, seen\n\n\n# ---- Checks (given) --------------------------------------------------------\nTOOL_TRACE = [[\"user\"], [\"user\", \"assistant\", \"tool\"]]\n\nassert case(\"A\", {\"tool\": \"lookup_user\", \"arguments\": '{\"user_id\": \"u1\"}'}) == \\\n    ('model saw {\"result\": {\"name\": \"Ada\", \"plan\": \"pro\"}}', TOOL_TRACE)\nassert case(\"B\", {\"final\": \"no tool needed\"}) == (\"no tool needed\", [[\"user\"]])\nassert case(\"C\", {\"tool\": \"lookup_user\", \"arguments\": '{\"user_id\": \"u9\"}'}) == \\\n    ('model saw {\"error\": \"KeyError: \\'u9\\'\"}', TOOL_TRACE)\nout, seen = case(\"D\", {\"tool\": \"word_count\", \"arguments\": '{\"text\": \"a b c\"'})\nassert out.startswith('model saw {\"error\": \"bad json: ') and seen == TOOL_TRACE, out\nassert case(\"E\", {\"tool\": \"drop_tables\", \"arguments\": \"{}\"}) == \\\n    ('model saw {\"error\": \"unknown tool: drop_tables\"}', TOOL_TRACE)\nassert case(\"F\", {\"tool\": \"word_count\", \"arguments\": '[\"a b\"]'}) == \\\n    ('model saw {\"error\": \"arguments must be a JSON object\"}', TOOL_TRACE)\nout, seen = case(\"G\", {\"tool\": \"word_count\", \"arguments\": '{\"txt\": \"a b\"}'})\nassert out.startswith('model saw {\"error\": \"TypeError: ') and seen == TOOL_TRACE, out\nassert case(\"H\", {\"tool\": \"word_count\", \"arguments\": '{\"text\": \"a b\"}'},\n            {\"tool\": \"word_count\", \"arguments\": '{\"text\": \"again\"}'}) == \\\n    (\"stopped: no final answer\", TOOL_TRACE)\nassert run_tool(\"word_count\", \"\") [\"error\"].startswith(\"bad json: \"), \"empty string is not JSON\"\nprint(\"PASS\")\n",
           "tasks": [
-            "In your Tutorials Dojo SAA-C03 portal, open the domain or topic quiz for Design Secure Architectures (or your weakest domain) and answer 10 questions without looking anything up.",
-            "For each miss, write one line: why the distractor looked right to you.",
-            "Type your score (x/10) and the missed topics into the check-in's TD fields."
+            "Save the code as boss07.py. Run python3 boss07.py; echo $? and write down the exit code and the first output line.",
+            "Write run_tool(): unknown tool, bad JSON, JSON that is not an object, and KeyError or TypeError from the tool all come back as {\"error\": ...}. No bare except, no except Exception.",
+            "Write run_once(): one model call, at most one tool call, at most one more model call. Never a third.",
+            "One line: case F sends '[\"a b\"]'. What error do you get if you skip the 'not an object' check, and why is the dedicated message better for the model?",
+            "One line: why does run_once stop after the second reply instead of looping? What does tomorrow's version need to add?"
           ],
-          "done_condition": "The check-in has a score out of 10 and one written line for every miss."
+          "done_condition": "python3 boss07.py prints lines A to H and PASS, echo $? prints 0, and your code has no bare except and no except Exception.",
+          "answer_key": [
+            "Unfilled skeleton (Python 3.13): prints 'A -> None', then exit code 1 with an AssertionError on case A, because run_once returns None.",
+            "run_tool(): if name not in TOOLS: return {\"error\": f\"unknown tool: {name}\"} / try: args = json.loads(raw_args) / except json.JSONDecodeError as e: return {\"error\": f\"bad json: {e}\"} / if not isinstance(args, dict): return {\"error\": \"arguments must be a JSON object\"} / try: return {\"result\": TOOLS[name](**args)} / except (KeyError, TypeError) as e: return {\"error\": f\"{type(e).__name__}: {e}\"}",
+            "run_once(): reply = call_model(messages) / if \"final\" in reply: return reply[\"final\"] / outcome = run_tool(reply[\"tool\"], reply[\"arguments\"]) / messages.append({\"role\": \"assistant\", \"content\": reply}) / messages.append({\"role\": \"tool\", \"content\": json.dumps(outcome)}) / reply = call_model(messages) / return reply.get(\"final\", \"stopped: no final answer\")",
+            "Real output of that solution, exit code 0: A -> model saw {\"result\": {\"name\": \"Ada\", \"plan\": \"pro\"}} / B -> no tool needed / C -> model saw {\"error\": \"KeyError: 'u9'\"} / D -> model saw {\"error\": \"bad json: Expecting ',' delimiter: line 1 column 17 (char 16)\"} / E -> model saw {\"error\": \"unknown tool: drop_tables\"} / F -> model saw {\"error\": \"arguments must be a JSON object\"} / G -> model saw {\"error\": \"TypeError: word_count() got an unexpected keyword argument 'txt'. Did you mean 'text'?\"} / H -> stopped: no final answer / PASS",
+            "Tested wrong versions, each exit code 1: without the isinstance check, case F becomes 'TypeError: __main__.word_count() argument after ** must be a mapping, not list' and fails its assert; catching only KeyError crashes on case G with an uncaught TypeError; returning str(e) without the class name fails case C (\"'u9'\" instead of \"KeyError: 'u9'\").",
+            "Case F: the generic TypeError names Python internals (** and mapping); 'arguments must be a JSON object' tells the model exactly what to send next time.",
+            "run_once is single-turn on purpose: one tool call, one answer. The multi-turn version (Day 10 onwards) loops until a final answer, with a turn cap so a model that keeps calling tools cannot run forever. Case H is that cap at size one.",
+            "The 'Did you mean' hint in case G is from recent Python versions; older versions stop after 'txt'. That is why the assert only checks the 'TypeError: ' prefix."
+          ]
         },
         {
-          "id": "d06-wg-sql-index",
-          "tree": "wargames",
-          "minutes": 25,
-          "title": "War-Game 6: case-insensitive login takes the database down",
-          "brief": "A customer wants to double their database size because login got slow after a release. Set a 25-minute timer. The evidence is in the code block (plans captured from a real PostgreSQL 16 run). Today's intel card helps.",
-          "code": "# Customer: B2B SaaS, PostgreSQL 16, about 2 million rows in accounts.\n# Quote: \"Since Monday's release, login takes 3 to 8 seconds at 9am and the app\n#         throws pool timeouts. DB CPU sits near 95%. Postgres is clearly\n#         undersized: can we just go up two instance sizes?\"\n# Release notes, Monday: \"Login is now case-insensitive (support tickets from\n#         users who typed User@Example.com).\"\n\n$ git diff v4.11.0 v4.12.0 -- app/auth/repo.py\n     cur.execute(\n         \"SELECT id, tenant_id FROM accounts \"\n-        \"WHERE email = %(email)s\",\n+        \"WHERE lower(email) = lower(%(email)s)\",\n         {\"email\": email})\n\n$ grep 'QueuePool' app.log | tail -1\nsqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00\n\n$ grep 'duration:' postgresql-Tue.log | tail -2\n2026-12-01 09:02:15.841 AWST [587] LOG:  duration: 309.540 ms  statement: SELECT id, tenant_id FROM accounts WHERE lower(email) = lower('user7@corp.example')\n2026-12-01 09:02:16.172 AWST [591] LOG:  duration: 302.605 ms  statement: SELECT id, tenant_id FROM accounts WHERE lower(email) = lower('user14@corp.example')\n\n$ psql -c '\\d accounts'\n                                       Table \"public.accounts\"\n   Column   |           Type           | Collation | Nullable |               Default\n------------+--------------------------+-----------+----------+--------------------------------------\n id         | bigint                   |           | not null | nextval('accounts_id_seq'::regclass)\n email      | text                     |           | not null |\n tenant_id  | integer                  |           | not null |\n created_at | timestamp with time zone |           | not null | now()\nIndexes:\n    \"accounts_pkey\" PRIMARY KEY, btree (id)\n    \"accounts_email_key\" UNIQUE, btree (email)\n\n$ psql -c \"EXPLAIN (ANALYZE, BUFFERS) SELECT id, tenant_id FROM accounts WHERE lower(email) = lower('User1188@example.com');\"\n Gather  (cost=1000.00..33192.00 rows=10000 width=12) (actual time=0.565..324.097 rows=1 loops=1)\n   Workers Planned: 2\n   Workers Launched: 2\n   Buffers: shared hit=12744 read=5948\n   ->  Parallel Seq Scan on accounts  (cost=0.00..31192.00 rows=4167 width=12) (actual time=210.644..317.890 rows=0 loops=3)\n         Filter: (lower(email) = 'user1188@example.com'::text)\n         Rows Removed by Filter: 666666\n         Buffers: shared hit=12744 read=5948\n Planning Time: 0.326 ms\n Execution Time: 324.128 ms\n\n# Same lookup on v4.11.0 (last Friday), for comparison:\n Index Scan using accounts_email_key on accounts  (cost=0.43..8.45 rows=1 width=12) (actual time=0.034..0.034 rows=1 loops=1)\n   Index Cond: (email = 'user1188@Example.com'::text)\n   Buffers: shared read=3\n Execution Time: 0.065 ms\n",
+          "id": "d07-aws-boss",
+          "tree": "aws",
+          "minutes": 20,
+          "title": "Mini-boss: 15 Tutorials Dojo questions on your weakest domain",
+          "brief": "Still no score in a check-in, so the plan can't see your weak domains yet. Use your weakest SAA-C03 domain if you know it; otherwise Design Resilient Architectures (it has had only one pass, on Day 2). Timed: about one minute per question, no lookups.",
           "tasks": [
-            "From the two plans: what changed in how PostgreSQL finds the row, and by roughly what factor did execution time grow?",
-            "Why can't the planner use accounts_email_key for the new query, even though it indexes the email column?",
-            "Use the Buffers lines: roughly how much data does one login read now versus before (one buffer is 8 KiB)? Why does this cause QueuePool timeouts at 9am?",
-            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command, [Fix] the minimal reversible remediation.",
-            "One line to the customer: why going up two instance sizes is the wrong first move."
+            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for your weakest domain (or Design Resilient Architectures) and answer 15 questions in about 20 minutes, no lookups.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "Type your score (x/15) and the missed topics into the check-in's TD fields."
           ],
-          "done_condition": "Four RCA bullets are written, [C] holds only facts from the evidence, [?] is one command, and [Fix] neither resizes the instance nor reverts the case-insensitive login.",
-          "answer_key": [
-            "Before: Index Scan using accounts_email_key, 0.065 ms. After: Gather plus Parallel Seq Scan over the whole table (about 2 million rows checked, 666,666 removed per process), 324 ms. About 5,000 times slower.",
-            "The index stores email values. lower(email) is a different expression, and a btree on a column only serves conditions on that column itself, so the planner has nothing to match and scans every row computing lower(email).",
-            "After: 12,744 + 5,948 = 18,692 buffers, about 146 MiB per login. Before: 3 buffers, 24 KiB. Every login holds a pool connection for about 0.3 s while burning CPU, so the 9am login burst saturates CPU and the 15 pool connections (5 plus overflow 10), and waiting requests time out after 30 s.",
-            "[C] Since v4.12.0 changed the login query to WHERE lower(email) = lower(...), the plan went from an Index Scan on accounts_email_key (0.065 ms, 3 buffers) to a Parallel Seq Scan of about 2 million rows (324 ms, 18,692 buffers). Slow-query log shows about 300 ms per login, DB CPU about 95%, and the app hits QueuePool timeouts.",
-            "[I] The only index on email is on the raw column, so the new lower(email) condition cannot use it; every login is a full table scan. The instance is not undersized; the query lost its index.",
-            "[?] SELECT lower(email), count(*) FROM accounts GROUP BY 1 HAVING count(*) > 1; : tells you whether accounts already collide when case is ignored. That decides whether the expression index can be UNIQUE, and whether case-insensitive login can return two accounts for one address.",
-            "[Fix] CREATE INDEX CONCURRENTLY accounts_lower_email_idx ON accounts (lower(email)); (no table lock, reversible with DROP INDEX CONCURRENTLY). Real result on the same 2-million-row table: Index Scan using accounts_lower_email_idx, Execution Time 0.048 ms. Keep it non-unique first: tested with one case-variant duplicate, CREATE UNIQUE INDEX CONCURRENTLY failed with 'Key (lower(email))=(user3@example.com) is duplicated.' and left an INVALID index behind that must be dropped. Follow-ups: clean up duplicates, then make it UNIQUE; add an EXPLAIN check for login in CI.",
-            "To the customer: a bigger instance only makes each 146 MiB scan a bit faster, and the scans still grow with the table; one index brings each login back to well under a millisecond on the instance you have."
-          ]
+          "done_condition": "The check-in has a score out of 15 and one written line for every miss."
         }
       ]
     }

@@ -96,6 +96,16 @@
       "due_date": "2026-12-05",
       "q": "A table has a btree index on email. The app changes its query to WHERE lower(email) = lower($1). Why does EXPLAIN now show a Seq Scan, what one statement fixes it, and what does that fix cost?",
       "a": "An index on email only serves conditions on email itself; the planner can't use it for the expression lower(email). Fix: CREATE INDEX CONCURRENTLY ... ON accounts (lower(email)); the query must use the same expression. Cost: lower(email) is computed and stored on every insert and non-HOT update, so writes get slightly slower."
+    },
+    {
+      "id": "intel-2026-12-03",
+      "tree": "wargames",
+      "source": "intel",
+      "created": "2026-12-02",
+      "interval_days": 3,
+      "due_date": "2026-12-06",
+      "q": "Rootless Podman, host user UID 1500, /etc/subuid gives that user 231072:65536. The image runs as USER 1000. Which host UID does the container process run as, and what does --userns=keep-id:uid=1000,gid=1000 change?",
+      "a": "Host UID 232071: container UID 0 is 1500, and container UIDs 1 to 65536 map to 231072 onwards, so 1000 maps to 231072 + 999. keep-id:uid=1000,gid=1000 maps host 1500 to container 1000, so the process acts as svc-agent on the host and can write directories that account owns."
     }
   ]
 }
