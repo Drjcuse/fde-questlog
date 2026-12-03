@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "date": "2026-12-03",
+  "day": 7,
+  "phase": "boss",
+  "headline": {
+    "quick": "Mini-boss warm-up: trace 5 tool-argument parses by hand",
+    "dungeon": "Mini-bosses: timed rootless-Podman war-game, tool-call script, 15-q TD quiz"
+  },
+  "intel": {
+    "title": "Rootless Podman: your UID is root in the container, and the image's user is not you",
+    "bullets": [
+      "With no --userns set, rootless Podman uses the host mode: your host account appears as UID 0 inside the container. A directory you own on the host shows as owned by root in there.",
+      "An image with USER 1000 does not run as you. It runs as a different, unprivileged UID from your subordinate range, so it can't write a directory you own, even with a correct :Z label and no SELinux denial.",
+      "--userns=keep-id maps your UID:GID to the same values inside the container. keep-id:uid=1000,gid=1000 maps your account to the image's own user instead.",
+      "keep-id is a per-run flag: remove it and the old mapping is back. Nothing on the host is chowned or chmodded.",
+      "The Podman troubleshooting guide lists both causes for a volume 'Permission denied': SELinux (fix with :Z) and user namespaces (fix with keep-id). Check which one before you fix."
+    ],
+    "source": {
+      "title": "Podman documentation: --userns (container) option",
+      "url": "https://docs.podman.io/en/v4.6.1/markdown/options/userns.container.html"
+    },
+    "why": "Tonight's mini-boss war-game looks exactly like Day 1, but the label is already right; knowing the two causes of a rootless volume 'Permission denied' stops you shipping the wrong fix (or --privileged) under time pressure.",
+    "question": {
+      "id": "intel-2026-12-03",
+      "q": "Rootless Podman, host user UID 1500, /etc/subuid gives that user 231072:65536. The image runs as USER 1000. Which host UID does the container process run as, and what does --userns=keep-id:uid=1000,gid=1000 change?",
+      "a": "Host UID 232071: container UID 0 is 1500, and container UIDs 1 to 65536 map to 231072 onwards, so 1000 maps to 231072 + 999. keep-id:uid=1000,gid=1000 maps host 1500 to container 1000, so the process acts as svc-agent on the host and can write directories that account owns."
+    }
+  },
+  "tiers": {
+    "quick": {
+      "minutes": 15,
+      "xp": 50,
+      "tree_xp": {
+        "python": 50
+      },
+      "quests": [
+        {
+          "id": "d07-py-micro",
+          "tree": "python",
+          "minutes": 9,
+          "title": "Micro-drill: trace 5 tool-argument parses by hand",
+          "brief": "Warm-up for tonight's Python mini-boss. Do not run it first. Write what each of the 5 print lines shows, then run it and compare.",
+          "code": "import json\n\ndef parse(raw):\n    try:\n        args = json.loads(raw)\n    except json.JSONDecodeError:\n        return \"bad json\"\n    if not isinstance(args, dict):\n        return \"not an object\"\n    return sorted(args)\n\nprint(1, parse('{\"b\": 1, \"a\": 2}'))\nprint(2, parse('[1, 2]'))\nprint(3, parse(\"{'a': 1}\"))\nprint(4, parse('null'))\nprint(5, parse('{\"a\": 1, \"a\": 2}'))\n",
+          "tasks": [
+            "Without running it, write the 5 lines this script prints.",
+            "Save it as quick07.py, run python3 quick07.py and mark each of your lines right or wrong.",
+            "One line: line 4 parses fine as JSON. Why is it still rejected, and what would crash later without that check?"
+          ],
+          "done_condition": "You wrote 5 predicted lines before running the script and at least 4 match its real output.",
+          "answer_key": [
+            "Real output (Python 3.13), exit code 0: 1 ['a', 'b'] / 2 not an object / 3 bad json / 4 not an object / 5 ['a']",
+            "Line 3: single quotes are not JSON, so json.loads raises JSONDecodeError.",
+            "Line 4: 'null' is valid JSON and parses to None, which is not a dict. Without the isinstance check, tool(**None) would raise TypeError later, away from the parse boundary.",
+            "Line 5: duplicate keys are accepted and the last value wins, so the result has one key, 'a' (its value is 2)."
+          ]
+        }
+      ]
+    },
+    "standard": {
+      "minutes": 45,
+      "xp": 150,
+      "tree_xp": {
+        "python": 50,
+        "wargames": 100
+      },
+      "quests": [
+        {
+          "id": "d07-wg-boss",
+          "tree": "wargames",
+          "minutes": 30,
+          "title": "Mini-boss war-game: the non-root image cannot write (timed, 30 minutes)",
+          "brief": "Week-one mini-boss. Set a 30-minute timer before you read the evidence, no lookups until the brief is written. It looks like War-Game 1, which is the trap: read every line before you decide. Today's intel card helps.",
+          "code": "# Customer: platform team, RHEL 9, rootless Podman, service account svc-agent.\n# Quote: \"We kept last week's :Z fix and agent 1.4 ran fine. Our scanner flagged\n#         the image for running as root, so you shipped 1.5 with a non-root\n#         user, and now it dies on start. Security will not let us chmod 777\n#         again. Should we just add --privileged?\"\n\n$ podman --version\npodman version 5.4.0\n\n$ podman run --rm -v /srv/agent-data:/data:Z registry.example/agent:1.5\nPermissionError: [Errno 13] Permission denied: '/data/state.db'\n\n$ podman image inspect --format '{{.Config.User}}' registry.example/agent:1.4\n                                   # (prints an empty line)\n$ podman image inspect --format '{{.Config.User}}' registry.example/agent:1.5\n1000\n\n$ id svc-agent\nuid=1500(svc-agent) gid=1500(svc-agent) groups=1500(svc-agent)\n\n$ grep svc-agent /etc/subuid /etc/subgid\n/etc/subuid:svc-agent:231072:65536\n/etc/subgid:svc-agent:231072:65536\n\n$ ls -ldnZ /srv/agent-data\ndrwxr-xr-x. 2 1500 1500 system_u:object_r:container_file_t:s0:c214,c881 4096 Dec  2 08:10 /srv/agent-data\n\n$ sudo ausearch -m avc -ts recent\n<no matches>\n\n$ podman run --rm -v /srv/agent-data:/data:Z --entrypoint sh registry.example/agent:1.5 \\\n    -c 'id; stat -c \"%u:%g %A\" /data'\nuid=1000(agent) gid=1000(agent) groups=1000(agent)\n0:0 drwxr-xr-x\n\n$ podman unshare cat /proc/self/uid_map\n         0       1500          1\n         1     231072      65536\n",
+          "tasks": [
+            "Start a 30-minute timer.",
+            "One line: why could agent 1.4 write to /srv/agent-data while 1.5 cannot, with the same directory and the same :Z?",
+            "Use the uid_map and /etc/subuid lines: which host UID does the 1.5 process (container UID 1000) actually run as, and who owns the directory on the host?",
+            "Name the two pieces of evidence that rule out SELinux this time.",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command, [Fix] the minimal reversible remediation.",
+            "One line to the customer: why --privileged is the wrong answer."
+          ],
+          "done_condition": "Within 30 minutes you wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command, and [Fix] uses no chmod 777, no --privileged, no root user and keeps :Z.",
+          "answer_key": [
+            "1.4 had no USER, so it ran as container UID 0, which rootless Podman maps to svc-agent (host 1500), the directory's owner. 1.5 runs as USER 1000, a different identity.",
+            "uid_map: container 0 is host 1500; container 1 to 65536 are host 231072 to 296607. Container 1000 is host 231072 + 999 = 232071. The directory is owned by 1500 with mode drwxr-xr-x, so 232071 only gets r-x: no write. Inside, the stat shows 0:0, the container's view of host 1500.",
+            "SELinux is ruled out: the directory already carries container_file_t with MCS categories (the :Z relabel worked), and ausearch shows no AVC denials.",
+            "[C] Since 1.5 (USER 1000; 1.4 had no USER) the agent gets EACCES on /data/state.db. /srv/agent-data is 1500:1500 drwxr-xr-x with label container_file_t; no AVC denials; inside the container /data shows as 0:0 and the process is uid 1000.",
+            "[I] User-namespace mismatch, not SELinux: rootless Podman maps svc-agent to container root, and container UID 1000 is host UID 232071, which has no write permission on a directory owned by 1500.",
+            "[?] podman run --rm --userns=keep-id:uid=1000,gid=1000 -v /srv/agent-data:/data:Z --entrypoint sh registry.example/agent:1.5 -c 'stat -c %u:%g /data && touch /data/probe && echo writable' : expected 1000:1000 and 'writable'. It proves the cause and the fix in one run.",
+            "[Fix] Add --userns=keep-id:uid=1000,gid=1000 to the run line (Podman 5.4.0 supports the uid and gid sub-options). The container's user 1000 is now svc-agent on the host; nothing on the host changes, and removing the flag reverts it. Alternative: podman unshare chown -R 1000:1000 /srv/agent-data (host owner becomes 232071; undo with podman unshare chown -R 0:0), but then svc-agent can't edit those files directly on the host.",
+            "To the customer: --privileged turns off isolation (SELinux separation, seccomp, device access) but does not change the UID mapping, which is the real problem; it weakens security and still leaves UID 1000 as someone else on the host.",
+            "Not verified by a live run: Podman is not available where this quest was built. The UID arithmetic follows the uid_map format; keep-id behaviour is from the Podman --userns docs and the podman-troubleshooting(7) entry 'Can't use volume mount, get permission denied'."
+          ]
+        }
+      ]
+    },
+    "double": {
+      "minutes": 90,
+      "xp": 325,
+      "tree_xp": {
+        "python": 110,
+        "aws": 115,
+        "wargames": 100
+      },
+      "quests": [
+        {
+          "id": "d07-py-boss",
+          "tree": "python",
+          "minutes": 25,
+          "title": "Mini-boss: single-turn tool script from a half-skeleton",
+          "brief": "The tools, a scripted fake model and the checks are given. Write run_tool() and run_once(), about 20 lines: parse the model's tool arguments, run the tool, send every failure back to the model as an error, and stop cleanly if the model does not answer. Target 25 minutes. AI autocomplete off; only the json module page and the 'Calls' section of the language reference are allowed.",
+          "code": "import json\n\n# ---- Tools (given) ---------------------------------------------------------\nUSERS = {\"u1\": {\"name\": \"Ada\", \"plan\": \"pro\"}, \"u2\": {\"name\": \"Lin\", \"plan\": \"free\"}}\n\ndef lookup_user(user_id):\n    return USERS[user_id]                    # KeyError for an unknown id\n\ndef word_count(text):\n    return len(text.split())\n\nTOOLS = {\"lookup_user\": lookup_user, \"word_count\": word_count}\n\n\n# ---- YOUR PART: about 20 lines ---------------------------------------------\ndef run_tool(name, raw_args):\n    \"\"\"Run one tool call and return a dict. Never raises.\n    unknown tool             -> {\"error\": \"unknown tool: <name>\"}\n    raw_args not valid JSON  -> {\"error\": \"bad json: <exception text>\"}\n    JSON but not an object   -> {\"error\": \"arguments must be a JSON object\"}\n    tool raises KeyError or TypeError -> {\"error\": \"<ExceptionClassName>: <exception text>\"}\n    success                  -> {\"result\": <return value>}\"\"\"\n    # TODO\n    pass\n\n\ndef run_once(task, call_model):\n    \"\"\"Single-turn agent. Ask the model once with [user message].\n    - Reply has \"final\": return that text.\n    - Reply has \"tool\": run_tool it, append the reply as\n      {\"role\": \"assistant\", \"content\": reply} and the outcome as\n      {\"role\": \"tool\", \"content\": json.dumps(outcome)}, ask the model ONE more\n      time and return its \"final\".\n    - If that second reply has no \"final\", return \"stopped: no final answer\".\n    Never call the model a third time.\"\"\"\n    messages = [{\"role\": \"user\", \"content\": task}]\n    # TODO\n    pass\n\n\n# ---- Scripted fake model (given): no API key, no network -------------------\ndef scripted(first, second=None):\n    \"\"\"Reply 1 is `first`. Reply 2 is `second`, or by default a final answer\n    that echoes the tool message, the way a real model reads the result.\"\"\"\n    seen = []\n    def call_model(messages):\n        seen.append([m[\"role\"] for m in messages])\n        if len(seen) == 1:\n            return first\n        if second is not None:\n            return second\n        return {\"final\": \"model saw \" + messages[-1][\"content\"]}\n    return call_model, seen\n\n\ndef case(label, first, second=None):\n    call_model, seen = scripted(first, second)\n    out = run_once(\"task \" + label, call_model)\n    print(label, \"->\", out)\n    return out, seen\n\n\n# ---- Checks (given) --------------------------------------------------------\nTOOL_TRACE = [[\"user\"], [\"user\", \"assistant\", \"tool\"]]\n\nassert case(\"A\", {\"tool\": \"lookup_user\", \"arguments\": '{\"user_id\": \"u1\"}'}) == \\\n    ('model saw {\"result\": {\"name\": \"Ada\", \"plan\": \"pro\"}}', TOOL_TRACE)\nassert case(\"B\", {\"final\": \"no tool needed\"}) == (\"no tool needed\", [[\"user\"]])\nassert case(\"C\", {\"tool\": \"lookup_user\", \"arguments\": '{\"user_id\": \"u9\"}'}) == \\\n    ('model saw {\"error\": \"KeyError: \\'u9\\'\"}', TOOL_TRACE)\nout, seen = case(\"D\", {\"tool\": \"word_count\", \"arguments\": '{\"text\": \"a b c\"'})\nassert out.startswith('model saw {\"error\": \"bad json: ') and seen == TOOL_TRACE, out\nassert case(\"E\", {\"tool\": \"drop_tables\", \"arguments\": \"{}\"}) == \\\n    ('model saw {\"error\": \"unknown tool: drop_tables\"}', TOOL_TRACE)\nassert case(\"F\", {\"tool\": \"word_count\", \"arguments\": '[\"a b\"]'}) == \\\n    ('model saw {\"error\": \"arguments must be a JSON object\"}', TOOL_TRACE)\nout, seen = case(\"G\", {\"tool\": \"word_count\", \"arguments\": '{\"txt\": \"a b\"}'})\nassert out.startswith('model saw {\"error\": \"TypeError: ') and seen == TOOL_TRACE, out\nassert case(\"H\", {\"tool\": \"word_count\", \"arguments\": '{\"text\": \"a b\"}'},\n            {\"tool\": \"word_count\", \"arguments\": '{\"text\": \"again\"}'}) == \\\n    (\"stopped: no final answer\", TOOL_TRACE)\nassert run_tool(\"word_count\", \"\") [\"error\"].startswith(\"bad json: \"), \"empty string is not JSON\"\nprint(\"PASS\")\n",
+          "tasks": [
+            "Save the code as boss07.py. Run python3 boss07.py; echo $? and write down the exit code and the first output line.",
+            "Write run_tool(): unknown tool, bad JSON, JSON that is not an object, and KeyError or TypeError from the tool all come back as {\"error\": ...}. No bare except, no except Exception.",
+            "Write run_once(): one model call, at most one tool call, at most one more model call. Never a third.",
+            "One line: case F sends '[\"a b\"]'. What error do you get if you skip the 'not an object' check, and why is the dedicated message better for the model?",
+            "One line: why does run_once stop after the second reply instead of looping? What does tomorrow's version need to add?"
+          ],
+          "done_condition": "python3 boss07.py prints lines A to H and PASS, echo $? prints 0, and your code has no bare except and no except Exception.",
+          "answer_key": [
+            "Unfilled skeleton (Python 3.13): prints 'A -> None', then exit code 1 with an AssertionError on case A, because run_once returns None.",
+            "run_tool(): if name not in TOOLS: return {\"error\": f\"unknown tool: {name}\"} / try: args = json.loads(raw_args) / except json.JSONDecodeError as e: return {\"error\": f\"bad json: {e}\"} / if not isinstance(args, dict): return {\"error\": \"arguments must be a JSON object\"} / try: return {\"result\": TOOLS[name](**args)} / except (KeyError, TypeError) as e: return {\"error\": f\"{type(e).__name__}: {e}\"}",
+            "run_once(): reply = call_model(messages) / if \"final\" in reply: return reply[\"final\"] / outcome = run_tool(reply[\"tool\"], reply[\"arguments\"]) / messages.append({\"role\": \"assistant\", \"content\": reply}) / messages.append({\"role\": \"tool\", \"content\": json.dumps(outcome)}) / reply = call_model(messages) / return reply.get(\"final\", \"stopped: no final answer\")",
+            "Real output of that solution, exit code 0: A -> model saw {\"result\": {\"name\": \"Ada\", \"plan\": \"pro\"}} / B -> no tool needed / C -> model saw {\"error\": \"KeyError: 'u9'\"} / D -> model saw {\"error\": \"bad json: Expecting ',' delimiter: line 1 column 17 (char 16)\"} / E -> model saw {\"error\": \"unknown tool: drop_tables\"} / F -> model saw {\"error\": \"arguments must be a JSON object\"} / G -> model saw {\"error\": \"TypeError: word_count() got an unexpected keyword argument 'txt'. Did you mean 'text'?\"} / H -> stopped: no final answer / PASS",
+            "Tested wrong versions, each exit code 1: without the isinstance check, case F becomes 'TypeError: __main__.word_count() argument after ** must be a mapping, not list' and fails its assert; catching only KeyError crashes on case G with an uncaught TypeError; returning str(e) without the class name fails case C (\"'u9'\" instead of \"KeyError: 'u9'\").",
+            "Case F: the generic TypeError names Python internals (** and mapping); 'arguments must be a JSON object' tells the model exactly what to send next time.",
+            "run_once is single-turn on purpose: one tool call, one answer. The multi-turn version (Day 10 onwards) loops until a final answer, with a turn cap so a model that keeps calling tools cannot run forever. Case H is that cap at size one.",
+            "The 'Did you mean' hint in case G is from recent Python versions; older versions stop after 'txt'. That is why the assert only checks the 'TypeError: ' prefix."
+          ]
+        },
+        {
+          "id": "d07-aws-boss",
+          "tree": "aws",
+          "minutes": 20,
+          "title": "Mini-boss: 15 Tutorials Dojo questions on your weakest domain",
+          "brief": "Still no score in a check-in, so the plan can't see your weak domains yet. Use your weakest SAA-C03 domain if you know it; otherwise Design Resilient Architectures (it has had only one pass, on Day 2). Timed: about one minute per question, no lookups.",
+          "tasks": [
+            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for your weakest domain (or Design Resilient Architectures) and answer 15 questions in about 20 minutes, no lookups.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "Type your score (x/15) and the missed topics into the check-in's TD fields."
+          ],
+          "done_condition": "The check-in has a score out of 15 and one written line for every miss."
+        }
+      ]
+    }
+  }
+}
