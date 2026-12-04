@@ -93,7 +93,7 @@
       "source": "intel",
       "created": "2026-12-01",
       "interval_days": 3,
-      "due_date": "2026-12-05",
+      "due_date": "2026-12-06",
       "q": "A table has a btree index on email. The app changes its query to WHERE lower(email) = lower($1). Why does EXPLAIN now show a Seq Scan, what one statement fixes it, and what does that fix cost?",
       "a": "An index on email only serves conditions on email itself; the planner can't use it for the expression lower(email). Fix: CREATE INDEX CONCURRENTLY ... ON accounts (lower(email)); the query must use the same expression. Cost: lower(email) is computed and stored on every insert and non-HOT update, so writes get slightly slower."
     },
@@ -116,6 +116,16 @@
       "due_date": "2026-12-07",
       "q": "An app now publishes ToolCallErrors with dimensions Service=gw and Version=2.3. An alarm watches ToolCallErrors with only Service=gw. What does the alarm see, and why doesn't CloudWatch add up the per-version datapoints for it?",
       "a": "No data. Service=gw alone is a separate metric that nothing publishes any more. CloudWatch only returns statistics for dimension combinations you published and does not aggregate across dimensions for custom metrics."
+    },
+    {
+      "id": "intel-2026-12-05",
+      "tree": "aws",
+      "source": "intel",
+      "created": "2026-12-04",
+      "interval_days": 3,
+      "due_date": "2026-12-08",
+      "q": "A default-format flow log on a server ENI shows ACCEPT for client:41822 -> server:8443 and REJECT for server:8443 -> client:41822 in the same window. Which layer dropped the traffic, why not the security group, and what would one single REJECT record have meant instead?",
+      "a": "The subnet's network ACL dropped the response: NACLs are stateless, so the reply to port 41822 needs its own outbound rule. Not the security group, because security groups are stateful and allow responses to allowed traffic automatically. A single inbound REJECT means the request itself was denied (for example by the security group) and never reached the instance."
     }
   ]
 }

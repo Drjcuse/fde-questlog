@@ -1,30 +1,30 @@
 {
   "schema": 1,
-  "date": "2026-12-04",
-  "day": 8,
-  "phase": "fill",
+  "date": "2026-12-05",
+  "day": 9,
+  "phase": "skeleton",
   "headline": {
-    "quick": "Trace a 15-line argument checker: predict 5 lines, one hides a bool trap",
-    "dungeon": "Fill tool-arg validation; alarm green while 1,847 calls fail; 10-q TD quiz"
+    "quick": "5 quick AWS questions: security groups, NACLs and what a flow-log REJECT means",
+    "dungeon": "Half-skeleton trace extractor; SG allows 8443 but it hangs; 10-q TD Resilient quiz"
   },
   "intel": {
-    "title": "CloudWatch: add one dimension and you have a brand-new metric",
+    "title": "Flow logs: one ACCEPT in, one REJECT out means a stateless NACL",
     "bullets": [
-      "CloudWatch treats each unique combination of dimensions as a separate metric, even when the metric name is the same. Adding a name/value pair creates a new variation of the metric.",
-      "You can only retrieve statistics for dimension combinations you actually published. Publish Server+Domain and a request for Server=Prod alone returns nothing.",
-      "CloudWatch does not aggregate across dimensions for your custom metrics (it does for some AWS service metrics such as EC2). The metric math SEARCH function is the documented way to read many variations at once.",
-      "Metrics can't be deleted. One with no new data for two weeks drops out of list-metrics and the console's Browse tab, and its data expires after 15 months.",
-      "Engineering insight: before you add a dimension to a metric that an alarm or dashboard reads, keep publishing the old combination too, or move the alarm first. Otherwise the alarm silently watches a metric nobody writes."
+      "Security groups are stateful: responses to allowed traffic are allowed, even if the security group's rules do not permit them.",
+      "Network ACLs are stateless: the response is a separate flow that has to pass the NACL's rules in the other direction.",
+      "The AWS example: a NACL allows inbound ping but not outbound. The default flow log shows two records: ACCEPT for the incoming ping and REJECT for the response.",
+      "If the security group denies the inbound traffic, you get a single REJECT record, because the traffic never reached the instance.",
+      "Engineering insight: read the pair, not one line. Inbound ACCEPT plus a REJECT with source and destination swapped points at a NACL's return path, not the security group."
     ],
     "source": {
-      "title": "Amazon CloudWatch User Guide: Metrics concepts (Dimensions, Dimension combinations)",
-      "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html"
+      "title": "Amazon VPC User Guide: Flow log record examples (Security group and network ACL rules)",
+      "url": "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-records-examples.html"
     },
-    "why": "Tomorrow's war-game is exactly this failure: a harmless-looking 'add a Version tag' change that leaves the error alarm green during an outage. Spotting it from list-metrics takes one minute once you know the rule.",
+    "why": "Tomorrow's war-game is a connection that hangs while the security group looks perfect; the flow-log pair tells you which layer dropped it in under a minute.",
     "question": {
-      "id": "intel-2026-12-04",
-      "q": "An app now publishes ToolCallErrors with dimensions Service=gw and Version=2.3. An alarm watches ToolCallErrors with only Service=gw. What does the alarm see, and why doesn't CloudWatch add up the per-version datapoints for it?",
-      "a": "No data. Service=gw alone is a separate metric that nothing publishes any more. CloudWatch only returns statistics for dimension combinations you published and does not aggregate across dimensions for custom metrics."
+      "id": "intel-2026-12-05",
+      "q": "A default-format flow log on a server ENI shows ACCEPT for client:41822 -> server:8443 and REJECT for server:8443 -> client:41822 in the same window. Which layer dropped the traffic, why not the security group, and what would one single REJECT record have meant instead?",
+      "a": "The subnet's network ACL dropped the response: NACLs are stateless, so the reply to port 41822 needs its own outbound rule. Not the security group, because security groups are stateful and allow responses to allowed traffic automatically. A single inbound REJECT means the request itself was denied (for example by the security group) and never reached the instance."
     }
   },
   "tiers": {
@@ -32,28 +32,29 @@
       "minutes": 15,
       "xp": 50,
       "tree_xp": {
-        "python": 50
+        "aws": 50
       },
       "quests": [
         {
-          "id": "d08-py-micro",
-          "tree": "python",
+          "id": "d09-aws-micro",
+          "tree": "aws",
           "minutes": 9,
-          "title": "Micro-drill: trace a 15-line argument checker",
-          "brief": "Warm-up for tonight's fill quest. Do not run it first. Write the 5 lines it prints, then run it and compare.",
-          "code": "def check(args, schema):\n    errors = []\n    for key, typ in schema.items():\n        if key not in args:\n            errors.append(\"missing \" + key)\n        elif not isinstance(args[key], typ):\n            errors.append(f\"{key}: want {typ.__name__}\")\n    extra = set(args) - set(schema)\n    if extra:\n        errors.append(\"unexpected \" + \",\".join(sorted(extra)))\n    return errors or \"ok\"\n\nS = {\"user_id\": str, \"limit\": int}\nprint(1, check({\"user_id\": \"u1\", \"limit\": 5}, S))\nprint(2, check({\"user_id\": \"u1\"}, S))\nprint(3, check({\"user_id\": \"u1\", \"limit\": True}, S))\nprint(4, check({\"user_id\": 7, \"limit\": \"5\"}, S))\nprint(5, check({\"limit\": 5, \"user_id\": \"u1\", \"debug\": 1, \"admin\": 0}, S))\n",
+          "title": "Micro-drill: 5 questions on security groups, NACLs and flow logs",
+          "brief": "Warm-up for tonight's war-game. Answer all 5 on paper before you open the key, one line each.",
           "tasks": [
-            "Without running it, write the 5 lines this script prints.",
-            "Save it as quick08.py, run python3 quick08.py and mark each of your lines right or wrong.",
-            "One line: line 3 passes a bool where the schema wants int. Why is it accepted, and what would you add to reject it?"
+            "Q1. A security group allows inbound TCP 8443 from sg-gateway and has no outbound rules at all. A gateway instance connects on 8443. Does the server's reply reach the gateway? Why?",
+            "Q2. A subnet NACL allows inbound TCP 8443 from 10.20.1.0/24 and outbound only TCP 443 to 0.0.0.0/0. A client at 10.20.1.37:41822 connects to a server in that subnet on 8443. What happens to the reply, and why?",
+            "Q3. A NACL has rule 90: deny TCP 22 from 198.51.100.0/24, and rule 100: allow all TCP from 0.0.0.0/0. Can 198.51.100.7 open SSH to an instance in the subnet?",
+            "Q4. A server ENI's flow log shows one REJECT record for an inbound connection to port 5432 and no record for a reply. Which part of the path refused it?",
+            "Q5. A subnet's route table has 10.20.0.0/16 -> local and 0.0.0.0/0 -> a NAT gateway. Is it a public subnet? Can an instance in it receive a connection started from the internet?"
           ],
-          "done_condition": "You wrote 5 predicted lines before running the script and at least 4 match its real output.",
+          "done_condition": "You wrote one-line answers to all 5 before opening the key and at least 4 match it.",
           "answer_key": [
-            "Real output (Python 3.13.18), exit code 0: 1 ok / 2 ['missing limit'] / 3 ok / 4 ['user_id: want str', 'limit: want int'] / 5 ['unexpected admin,debug']",
-            "Line 2: an empty errors list is falsy, so 'errors or \"ok\"' returns 'ok' only when nothing was found; here one key is missing so the list prints.",
-            "Line 3: bool is a subclass of int, so isinstance(True, int) is True and the check passes. Reject it with: if typ is int and isinstance(value, bool): error.",
-            "Line 4: the loop follows the schema's key order (user_id, then limit), not the order of the arguments.",
-            "Line 5: the extra keys come from a set, so they are sorted before joining; without sorted() the order could vary between runs."
+            "Q1. Yes. Security groups are stateful: the response to allowed inbound traffic is allowed out whatever the outbound rules say.",
+            "Q2. It is dropped. NACLs are stateless, so the reply (source port 8443, destination port 41822) needs an outbound rule that covers port 41822 to 10.20.1.0/24. Only 443 is allowed, so the client sees a timeout, not a refusal.",
+            "Q3. No. NACL rules are evaluated from the lowest number up and the first match wins, so rule 90 denies it before rule 100 is reached.",
+            "Q4. The inbound request was denied before it reached the instance, by the security group or the NACL's inbound rules. A single REJECT does not say which; check both. (An ACCEPT-in plus REJECT-out pair would point at the NACL's outbound rules.)",
+            "Q5. No, it is private: a public subnet needs a route to an internet gateway. A NAT gateway only lets instances start outbound connections; it does not accept connections started from the internet."
           ]
         }
       ]
@@ -62,23 +63,34 @@
       "minutes": 45,
       "xp": 150,
       "tree_xp": {
-        "python": 50,
-        "aws": 100
+        "aws": 50,
+        "python": 100
       },
       "quests": [
         {
-          "id": "d08-aws-performing",
-          "tree": "aws",
+          "id": "d09-py-skeleton-trace",
+          "tree": "python",
           "minutes": 30,
-          "title": "10 Tutorials Dojo questions: Design High-Performing Architectures",
-          "brief": "Still no score in a check-in, so the plan can't see your weak domains yet. High-Performing Architectures is the largest SAA-C03 domain after Secure and has had only one pass (Day 4). About 2 minutes per question, no lookups while answering.",
+          "title": "Half-skeleton: extract per-trace summaries from an agent log",
+          "brief": "A captured agent log mixes three traces, a blank line and three broken lines. The report and the checks are given; you write parse() and summarise(), about 25 lines together. AI autocomplete off; the docs for json, dict.setdefault and round are allowed.",
+          "code": "import json\n\n# ---- A captured agent trace log (given) ------------------------------------\nLOG = \"\"\"\\\n{\"ts\": 10.0, \"trace\": \"a1\", \"event\": \"model_call\", \"turn\": 1}\n{\"ts\": 10.4, \"trace\": \"a1\", \"event\": \"tool_call\", \"tool\": \"search_tickets\", \"ok\": true}\n{\"ts\": 10.9, \"trace\": \"b2\", \"event\": \"model_call\", \"turn\": 1}\n{\"ts\": 11.2, \"trace\": \"a1\", \"event\": \"model_call\", \"turn\": 2}\n\n{\"ts\": 11.5, \"trace\": \"b2\", \"event\": \"tool_call\", \"tool\": \"get_ticket\", \"ok\": false, \"error\": \"timeout\"}\n{\"ts\": 11.6, \"trace\": \"a1\", \"event\": \"final\"}\n{\"ts\": 11.7, \"trace\": \"b2\", \"event\": \"model_call\", \"turn\": 2\n{\"ts\": 12.0, \"trace\": \"b2\", \"event\": \"tool_call\", \"tool\": \"get_ticket\", \"ok\": false, \"error\": \"timeout\"}\n[\"not\", \"an\", \"event\"]\n{\"ts\": 12.3, \"event\": \"model_call\", \"turn\": 3}\n{\"ts\": 12.8, \"trace\": \"b2\", \"event\": \"tool_call\", \"tool\": \"search_tickets\", \"ok\": true}\n{\"ts\": 13.9, \"trace\": \"c3\", \"event\": \"model_call\", \"turn\": 1}\n\"\"\"\n\n\n# ---- YOUR PART 1: about 10 lines -------------------------------------------\ndef parse(text):\n    \"\"\"Turn the raw log into (events, bad).\n    events: list of dicts, in file order.\n    Skip blank lines silently (they are not bad).\n    bad: number of non-blank lines that are not valid JSON, are not a JSON\n         object, or have no \"trace\" key.\n    \"\"\"\n    # TODO\n    pass\n\n\n# ---- YOUR PART 2: about 15 lines -------------------------------------------\ndef summarise(events):\n    \"\"\"Group events by \"trace\" and return {trace_id: summary}.\n    summary = {\n      \"turns\":    number of model_call events,\n      \"tools\":    tool names in the order they were called,\n      \"errors\":   number of tool_call events with \"ok\": false,\n      \"seconds\":  last ts minus first ts for that trace, rounded to 1 decimal,\n      \"finished\": True if the trace has a \"final\" event, else False,\n    }\n    \"\"\"\n    # TODO\n    pass\n\n\n# ---- Given: the report and the checks --------------------------------------\ndef report(summary, bad):\n    for tid in sorted(summary):\n        s = summary[tid]\n        flag = \"done\" if s[\"finished\"] else \"OPEN\"\n        print(f'{tid} {flag} turns={s[\"turns\"]} errors={s[\"errors\"]} '\n              f'{s[\"seconds\"]}s tools={\",\".join(s[\"tools\"]) or \"-\"}')\n    print(\"bad lines:\", bad)\n\n\nevents, bad = parse(LOG)\nsummary = summarise(events)\nreport(summary, bad)\n\nassert bad == 3, bad\nassert summary[\"a1\"] == {\"turns\": 2, \"tools\": [\"search_tickets\"], \"errors\": 0,\n                         \"seconds\": 1.6, \"finished\": True}, summary[\"a1\"]\nassert summary[\"b2\"] == {\"turns\": 1, \"tools\": [\"get_ticket\", \"get_ticket\", \"search_tickets\"],\n                         \"errors\": 2, \"seconds\": 1.9, \"finished\": False}, summary[\"b2\"]\nassert summary[\"c3\"][\"seconds\"] == 0.0 and summary[\"c3\"][\"tools\"] == []\nassert parse(\"\\n\\n\") == ([], 0)\nprint(\"PASS\")\n",
           "tasks": [
-            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for Design High-Performing Architectures and answer 10 questions, no lookups.",
-            "For each miss, write one line: why the distractor looked right to you.",
-            "For each miss, write one trade-off line in the form 'Pick X over Y when ...'.",
-            "Type your score (x/10) and the missed topics into the check-in's TD fields."
+            "Save the code as skel09.py. Run python3 skel09.py; echo $? and write down the exit code and the error line.",
+            "Write parse(): skip blank lines, count non-JSON, non-object and trace-less lines as bad, keep the rest in file order.",
+            "Write summarise(): group by trace and fill turns, tools, errors, seconds and finished as the docstring says.",
+            "Run it until it prints the three trace lines, 'bad lines: 3' and PASS, and echo $? prints 0.",
+            "One line: trace b2 really had two model calls. Why does the report say turns=1, and what would you log to make that visible?"
           ],
-          "done_condition": "The check-in has a score out of 10, and every miss has a 'why the distractor looked right' line and a 'Pick X over Y when' line."
+          "done_condition": "python3 skel09.py prints three trace lines, 'bad lines: 3' and PASS, and echo $? prints 0.",
+          "answer_key": [
+            "Unfilled skeleton (Python 3.13.18), exit code 1: TypeError: cannot unpack non-iterable NoneType object (parse returns None).",
+            "parse: events, bad = [], 0 / for line in text.splitlines(): if not line.strip(): continue / try: obj = json.loads(line) except json.JSONDecodeError: bad += 1; continue / if not isinstance(obj, dict) or \"trace\" not in obj: bad += 1; continue / events.append(obj) / return events, bad",
+            "summarise: out, times = {}, {} / for e in events: s = out.setdefault(e[\"trace\"], {\"turns\": 0, \"tools\": [], \"errors\": 0, \"seconds\": 0.0, \"finished\": False}); times.setdefault(e[\"trace\"], []).append(e[\"ts\"]) / model_call -> turns += 1; tool_call -> tools.append(e[\"tool\"]) and errors += 1 if not e.get(\"ok\", True); final -> finished = True / then for each trace: seconds = round(max(ts) - min(ts), 1) / return out",
+            "Real output of that solution, exit code 0: a1 done turns=2 errors=0 1.6s tools=search_tickets / b2 OPEN turns=1 errors=2 1.9s tools=get_ticket,get_ticket,search_tickets / c3 OPEN turns=1 errors=0 0.0s tools=- / bad lines: 3 / PASS",
+            "Tested wrong versions, each exit code 1: counting blank lines as bad gives AssertionError: 4; leaving out round() gives AssertionError with 'seconds': 1.5999999999999996 for a1 (float subtraction).",
+            "The 3 bad lines: b2's turn-2 model_call (missing closing brace), the JSON list, and the line with no trace key.",
+            "b2 turns=1: its second model_call line is malformed, so parse() drops it. Make the loss visible: log the line number and the first 80 characters of every bad line, or count bad lines per trace when a trace id can still be read."
+          ]
         }
       ]
     },
@@ -86,60 +98,50 @@
       "minutes": 90,
       "xp": 325,
       "tree_xp": {
-        "python": 120,
-        "aws": 100,
+        "python": 100,
+        "aws": 120,
         "wargames": 105
       },
       "quests": [
         {
-          "id": "d08-py-fill-schema",
-          "tree": "python",
-          "minutes": 25,
-          "title": "Fill 10 lines: validate tool arguments against a schema",
-          "brief": "The tools, their schemas, the call path and the checks are given. Fill in validate(), about 10 lines, so bad arguments come back to the model as one clear error instead of a crash inside the tool. AI autocomplete off; the docs for isinstance, sorted and dict are allowed.",
-          "code": "import json\n\n# ---- Tools and their argument schemas (given) ------------------------------\ndef search_tickets(query, limit=5):\n    return [f\"T-{i}: {query}\" for i in range(1, limit + 1)]\n\ndef get_ticket(ticket_id):\n    return {\"id\": ticket_id, \"status\": \"open\"}\n\nTOOLS = {\"search_tickets\": search_tickets, \"get_ticket\": get_ticket}\n\nSCHEMAS = {\n    \"search_tickets\": {\"required\": {\"query\": str}, \"optional\": {\"limit\": int}},\n    \"get_ticket\":     {\"required\": {\"ticket_id\": str}, \"optional\": {}},\n}\n\n\n# ---- YOUR PART: about 10 lines ---------------------------------------------\ndef validate(name, args):\n    \"\"\"Return a list of error strings for args (a dict) against SCHEMAS[name].\n    Empty list = valid. Report in this order:\n      1. each missing required key, sorted:   \"missing: <key>\"\n      2. each present key with a wrong type,\n         in the order the keys appear in args: \"<key>: expected <type name>\"\n         (True and False are NOT valid ints, even though bool subclasses int)\n      3. each key the schema does not know, sorted: \"unexpected: <key>\"\n    \"\"\"\n    # TODO\n    pass\n\n\n# ---- Given: the call path that uses validate() -----------------------------\ndef run_tool(name, raw_args):\n    if name not in TOOLS:\n        return {\"error\": f\"unknown tool: {name}\"}\n    try:\n        args = json.loads(raw_args)\n    except json.JSONDecodeError as e:\n        return {\"error\": f\"bad json: {e}\"}\n    if not isinstance(args, dict):\n        return {\"error\": \"arguments must be a JSON object\"}\n    problems = validate(name, args)\n    if problems:\n        return {\"error\": \"; \".join(problems)}\n    return {\"result\": TOOLS[name](**args)}\n\n\n# ---- Checks (given) --------------------------------------------------------\ndef check(label, name, raw, expected):\n    got = run_tool(name, raw)\n    print(label, \"->\", got)\n    assert got == expected, (label, got)\n\ncheck(\"A\", \"get_ticket\", '{\"ticket_id\": \"T-9\"}',\n      {\"result\": {\"id\": \"T-9\", \"status\": \"open\"}})\ncheck(\"B\", \"search_tickets\", '{\"query\": \"vpn\", \"limit\": 2}',\n      {\"result\": [\"T-1: vpn\", \"T-2: vpn\"]})\ncheck(\"C\", \"search_tickets\", '{\"limit\": 2}', {\"error\": \"missing: query\"})\ncheck(\"D\", \"get_ticket\", '{\"ticket_id\": 9}', {\"error\": \"ticket_id: expected str\"})\ncheck(\"E\", \"search_tickets\", '{\"query\": \"vpn\", \"limit\": true}',\n      {\"error\": \"limit: expected int\"})\ncheck(\"F\", \"search_tickets\", '{\"query\": \"vpn\", \"limit\": \"2\"}',\n      {\"error\": \"limit: expected int\"})\ncheck(\"G\", \"get_ticket\", '{\"ticket_id\": \"T-1\", \"verbose\": true, \"as_admin\": true}',\n      {\"error\": \"unexpected: as_admin; unexpected: verbose\"})\ncheck(\"H\", \"search_tickets\", '{\"lmit\": 3, \"query\": 5}',\n      {\"error\": \"query: expected str; unexpected: lmit\"})\ncheck(\"I\", \"get_ticket\", '{}', {\"error\": \"missing: ticket_id\"})\nassert validate(\"search_tickets\", {\"query\": \"x\"}) == [], \"limit is optional\"\nprint(\"PASS\")\n",
+          "id": "d09-aws-resilient",
+          "tree": "aws",
+          "minutes": 20,
+          "title": "10 Tutorials Dojo questions: Design Resilient Architectures",
+          "brief": "Still no score in a check-in, so the plan can't rank your weak domains yet. Resilient Architectures is 26% of SAA-C03 and has had only one pass (Day 2). About 2 minutes per question, no lookups while answering.",
           "tasks": [
-            "Save the code as fill08.py. Run python3 fill08.py; echo $? and write down the exit code and the last error line.",
-            "Fill validate() in about 10 lines. Follow the docstring's order exactly: missing (sorted), wrong types (argument order), unexpected (sorted).",
-            "Make True and False fail an int check.",
-            "One line: without validate(), what did case C do, and why is that worse for the model than 'missing: query'?",
-            "One line: case E with the bool check removed returns a result instead of an error. What result, and why?"
+            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for Design Resilient Architectures and answer 10 questions, no lookups.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "For each miss, write one trade-off line in the form 'Pick X over Y when ...'.",
+            "Type your score (x/10) and the missed topics into the check-in's TD fields."
           ],
-          "done_condition": "python3 fill08.py prints lines A to I and PASS, and echo $? prints 0.",
-          "answer_key": [
-            "Unfilled skeleton (Python 3.13.18), exit code 1: A and B pass (validate returns None, which counts as no problems), then case C crashes inside the tool: TypeError: search_tickets() missing 1 required positional argument: 'query'.",
-            "Solution: schema = SCHEMAS[name] / known = {**schema[\"required\"], **schema[\"optional\"]} / errors = [f\"missing: {k}\" for k in sorted(schema[\"required\"]) if k not in args] / for key, value in args.items(): want = known.get(key); if want is None: continue; if not isinstance(value, want) or (want is int and isinstance(value, bool)): errors.append(f\"{key}: expected {want.__name__}\") / errors += [f\"unexpected: {k}\" for k in sorted(set(args) - set(known))] / return errors",
-            "Real output of that solution, exit code 0: A -> {'result': {'id': 'T-9', 'status': 'open'}} / B -> {'result': ['T-1: vpn', 'T-2: vpn']} / C -> {'error': 'missing: query'} / D -> {'error': 'ticket_id: expected str'} / E -> {'error': 'limit: expected int'} / F -> {'error': 'limit: expected int'} / G -> {'error': 'unexpected: as_admin; unexpected: verbose'} / H -> {'error': 'query: expected str; unexpected: lmit'} / I -> {'error': 'missing: ticket_id'} / PASS",
-            "Tested wrong versions, each exit code 1: without the bool check, case E fails with AssertionError ('E', {'result': ['T-1: vpn']}) because True counts as 1 in range(1, limit + 1); reporting unexpected keys in argument order instead of sorted fails case G ('unexpected: verbose; unexpected: as_admin').",
-            "Case C: without validation the tool itself raises TypeError and run_tool crashes the whole loop; with validation the model gets 'missing: query' and can retry with the right arguments.",
-            "Case H shows why the order matters: the model typed 'lmit' and gave query a number; one combined error lets it fix both in one retry."
-          ]
+          "done_condition": "The check-in has a score out of 10, and every miss has a 'why the distractor looked right' line and a 'Pick X over Y when' line."
         },
         {
-          "id": "d08-wg-silent-alarm",
+          "id": "d09-wg-nacl-return",
           "tree": "wargames",
-          "minutes": 30,
-          "title": "War-game: the alarm stayed green while 1,847 tool calls failed",
-          "brief": "A silent observability defect: the errors happened, the app reported them, and nothing fired. Read every line of evidence before you decide. Today's intel card is the key.",
-          "code": "# Customer: platform team running the agent-gateway fleet (ap-southeast-2).\n# Quote: \"Users say tool calls failed for about 40 minutes this morning. Our\n#         ToolCallErrors alarm stayed green the whole time, and the dashboard\n#         line just stops after the 2.3 deploy. We read that as zero errors.\n#         Is CloudWatch dropping our data? Should we raise a support case?\"\n# Deploy of agent-gateway 2.3 finished at 2026-12-03T01:40Z.\n\n$ grep -c '\"event\": \"tool_call_failed\"' /var/log/agent-gateway/app.log\n1847\n\n$ tail -n 2 /var/log/agent-gateway/app.log\n{\"ts\": \"2026-12-03T02:21:07Z\", \"level\": \"ERROR\", \"event\": \"tool_call_failed\", \"tool\": \"search_tickets\", \"error\": \"upstream 503\", \"version\": \"2.3\"}\n{\"ts\": \"2026-12-03T02:21:08Z\", \"level\": \"INFO\", \"event\": \"metrics_flushed\", \"namespace\": \"Agent\", \"metric\": \"ToolCallErrors\", \"dimensions\": {\"Service\": \"agent-gateway\", \"Version\": \"2.3\"}, \"status\": 200}\n\n$ git -C agent-gateway log --oneline -1 -- metrics.py\n9c41e7a metrics: tag every datapoint with Version for per-release dashboards\n\n$ aws cloudwatch describe-alarms --alarm-names agent-tool-errors-high \\\n    --query 'MetricAlarms[0].{State:StateValue,Updated:StateUpdatedTimestamp,Metric:MetricName,NS:Namespace,Dims:Dimensions,Stat:Statistic,Period:Period,Eval:EvaluationPeriods,Threshold:Threshold,Op:ComparisonOperator,Missing:TreatMissingData}'\n{\n    \"State\": \"OK\",\n    \"Updated\": \"2026-11-20T03:12:44.512000+00:00\",\n    \"Metric\": \"ToolCallErrors\",\n    \"NS\": \"Agent\",\n    \"Dims\": [\n        {\n            \"Name\": \"Service\",\n            \"Value\": \"agent-gateway\"\n        }\n    ],\n    \"Stat\": \"Sum\",\n    \"Period\": 300,\n    \"Eval\": 1,\n    \"Threshold\": 25.0,\n    \"Op\": \"GreaterThanOrEqualToThreshold\",\n    \"Missing\": \"notBreaching\"\n}\n\n$ aws cloudwatch list-metrics --namespace Agent --metric-name ToolCallErrors\n{\n    \"Metrics\": [\n        {\n            \"Namespace\": \"Agent\",\n            \"MetricName\": \"ToolCallErrors\",\n            \"Dimensions\": [\n                {\n                    \"Name\": \"Service\",\n                    \"Value\": \"agent-gateway\"\n                }\n            ]\n        },\n        {\n            \"Namespace\": \"Agent\",\n            \"MetricName\": \"ToolCallErrors\",\n            \"Dimensions\": [\n                {\n                    \"Name\": \"Service\",\n                    \"Value\": \"agent-gateway\"\n                },\n                {\n                    \"Name\": \"Version\",\n                    \"Value\": \"2.3\"\n                }\n            ]\n        }\n    ]\n}\n\n$ aws cloudwatch get-metric-statistics --namespace Agent --metric-name ToolCallErrors \\\n    --dimensions Name=Service,Value=agent-gateway \\\n    --start-time 2026-12-03T01:20:00Z --end-time 2026-12-03T02:30:00Z \\\n    --period 300 --statistics Sum\n{\n    \"Label\": \"ToolCallErrors\",\n    \"Datapoints\": [\n        {\n            \"Timestamp\": \"2026-12-03T01:25:00+00:00\",\n            \"Sum\": 2.0,\n            \"Unit\": \"Count\"\n        },\n        {\n            \"Timestamp\": \"2026-12-03T01:30:00+00:00\",\n            \"Sum\": 0.0,\n            \"Unit\": \"Count\"\n        },\n        {\n            \"Timestamp\": \"2026-12-03T01:35:00+00:00\",\n            \"Sum\": 1.0,\n            \"Unit\": \"Count\"\n        }\n    ]\n}\n",
+          "minutes": 25,
+          "title": "War-game: the security group allows 8443 and the connection still hangs",
+          "brief": "A VPC failure after a 'hardening' change. The customer is sure the security group is right, and it is. Read every line, including the flow-log pairs, before you decide. Today's intel card is the key.",
+          "code": "# Customer: platform team, agent-gateway fleet (ap-southeast-2).\n# Quote: \"Since this morning's change window the gateway can't reach the tool\n#         service on 8443. The tool service security group allows 8443 from the\n#         gateway security group, we checked it three times. The connection\n#         just hangs. We rolled the app back and nothing changed. Did AWS break\n#         something in the VPC?\"\n# Change log: CHG-2291, 02:05Z: \"Attach hardened NACL acl-0f3a9c1d2e4b5a6c7 to\n#             the tools subnets. Allow only what the service needs.\"\n\ngateway$ getent hosts tools.internal\n10.20.2.15      tools.internal\n\ngateway$ curl -sS --connect-timeout 5 https://tools.internal:8443/health\ncurl: (28) Connection timed out after 5001 milliseconds\n\ngateway$ curl -sS --connect-timeout 5 https://api.example-saas.com/health\n{\"status\":\"ok\"}\n\ngateway$ sysctl net.ipv4.ip_local_port_range\nnet.ipv4.ip_local_port_range = 32768\t60999\n\n$ aws ec2 describe-security-groups --group-ids sg-0c11aa22bb33cc44d \\\n    --query 'SecurityGroups[0].IpPermissions'\n[\n    {\n        \"IpProtocol\": \"tcp\",\n        \"FromPort\": 8443,\n        \"ToPort\": 8443,\n        \"UserIdGroupPairs\": [\n            {\n                \"GroupId\": \"sg-0e55dd66ee77ff880\",\n                \"UserId\": \"123456789012\"\n            }\n        ],\n        \"IpRanges\": [],\n        \"Ipv6Ranges\": [],\n        \"PrefixListIds\": []\n    }\n]\n\n$ aws ec2 describe-route-tables --filters Name=association.subnet-id,Values=subnet-0a1b2c3d4e5f60718 \\\n    --query 'RouteTables[0].Routes[].[DestinationCidrBlock,GatewayId,NatGatewayId,State]' --output text\n10.20.0.0/16    local   None    active\n0.0.0.0/0       None    nat-0123456789abcdef0   active\n\n# VPC flow log, default format, ENI of the tool service (10.20.2.15).\n# Gateway instance is 10.20.1.37.\n# 01:52Z (before CHG-2291):\n2 123456789012 eni-0b71c2d3e4f5a6b7c 10.20.1.37 10.20.2.15 39114 8443 6 11 1964 1796349120 1796349180 ACCEPT OK\n2 123456789012 eni-0b71c2d3e4f5a6b7c 10.20.2.15 10.20.1.37 8443 39114 6 9 5317 1796349120 1796349180 ACCEPT OK\n# 02:31Z (after CHG-2291):\n2 123456789012 eni-0b71c2d3e4f5a6b7c 10.20.1.37 10.20.2.15 41822 8443 6 3 180 1796351460 1796351520 ACCEPT OK\n2 123456789012 eni-0b71c2d3e4f5a6b7c 10.20.2.15 10.20.1.37 8443 41822 6 3 180 1796351460 1796351520 REJECT OK\n",
           "tasks": [
-            "One line: is CloudWatch dropping data? Use the metrics_flushed log line and list-metrics to answer.",
-            "One line: why does get-metric-statistics for Service=agent-gateway stop at 01:35, five minutes before the deploy finished?",
-            "One line: why did the alarm stay OK instead of going to INSUFFICIENT_DATA when its metric went silent?",
+            "One line: is this DNS, routing or the security group? Name the line of evidence that rules out each.",
+            "One line: why does curl time out instead of failing fast with 'Connection refused'?",
+            "One line: read the 02:31Z flow-log pair field by field. Which packets were allowed and which were dropped?",
             "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command, [Fix] the minimal reversible remediation.",
-            "One line to the customer: do they need a support case?"
+            "One line to the customer: did AWS break something, and what should CHG-2291 have included?"
           ],
-          "done_condition": "You wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command, and [Fix] covers both the missing metric and the alarm setting that hid it.",
+          "done_condition": "You wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command, and [Fix] is a single NACL rule you could remove again.",
           "answer_key": [
-            "CloudWatch is not dropping data: PutMetricData returns 200 and list-metrics shows a new metric with dimensions Service=agent-gateway and Version=2.3. The errors are stored there.",
-            "Commit 9c41e7a added Version to every datapoint. That is a different metric (each unique dimension combination is separate), so the Service-only metric got its last datapoint before the 2.3 instances took over and nothing has written to it since.",
-            "TreatMissingData is notBreaching: missing periods count as good, so the alarm stays OK. With the default (missing) it would have gone to INSUFFICIENT_DATA when every period in the evaluation range was empty.",
-            "[C] Since the 2.3 deploy (01:40Z) the app logs tool_call_failed (1,847 lines) and flushes ToolCallErrors with Service+Version (status 200). The alarm watches ToolCallErrors with Service only, has no datapoints after 01:35Z, is OK and unchanged since 2026-11-20, and treats missing data as notBreaching.",
-            "[I] Commit 9c41e7a created a new metric (Service+Version). CloudWatch does not aggregate across dimensions for custom metrics, so the alarm's Service-only metric went silent, and notBreaching turned that silence into OK.",
-            "[?] aws cloudwatch get-metric-statistics --namespace Agent --metric-name ToolCallErrors --dimensions Name=Service,Value=agent-gateway Name=Version,Value=2.3 --start-time 2026-12-03T01:40:00Z --end-time 2026-12-03T02:30:00Z --period 300 --statistics Sum : expected Sum values at or above 25 during the outage, which proves the alarm would have fired on the metric the app now writes.",
-            "[Fix] Publish the Service-only dimension set again next to Service+Version (a second datum per flush), or revert 9c41e7a until that change ships; and set the alarm's TreatMissingData to missing (or breaching) with put-metric-alarm so a silent metric is visible next time. Both are reversible config changes.",
-            "To the customer: no support case needed; CloudWatch did what the docs say. The fix is in the app's metric code and one alarm setting.",
-            "Not verified by a live run: there is no AWS account where this quest was built. Dimension behaviour is from the CloudWatch Metrics concepts page (fetched in this run); missing-data behaviour is from the CloudWatch alarms documentation on configuring how alarms treat missing data."
+            "Not DNS: getent resolves tools.internal to 10.20.2.15, the ENI in the flow log. Not routing: the 10.20.0.0/16 local route is active and the inbound SYNs arrive (ACCEPT). Not the security group: it allows 8443 from the gateway group, the inbound record is ACCEPT, and security groups are stateful so the reply is allowed automatically.",
+            "A REJECT drops packets silently. Nothing sends a reset back, so the client keeps retrying its SYN until --connect-timeout (5 s) expires. 'Refused' would mean a reset from the host, for example no listener on the port.",
+            "02:31Z: 3 packets, 180 bytes from 10.20.1.37:41822 to 10.20.2.15:8443, protocol 6 (TCP), ACCEPT: the SYNs got in. 3 packets, 180 bytes back from 8443 to 41822, REJECT: the SYN-ACK replies were dropped on the way out. At 01:52Z the same pair was ACCEPT both ways with real payload (1964 and 5317 bytes).",
+            "[C] Since about 02:05Z (CHG-2291 attached acl-0f3a9c1d2e4b5a6c7 to the tools subnets) gateway connections to 10.20.2.15:8443 time out. The tool ENI's flow log shows the inbound flow ACCEPT and the reverse flow 8443 -> 41822 REJECT; at 01:52Z both directions were ACCEPT. DNS resolves, the local route is active, the SG allows 8443 from the gateway SG, and outbound HTTPS to an external host still works.",
+            "[I] The new NACL allows inbound 8443 but has no outbound rule for the reply to the client's ephemeral port (Linux on the gateway uses 32768-60999). NACLs are stateless, so the SYN-ACK hits the default deny.",
+            "[?] aws ec2 describe-network-acls --network-acl-ids acl-0f3a9c1d2e4b5a6c7 --query 'NetworkAcls[0].Entries[?Egress==`true`]' : expected no allow rule that covers TCP 32768-60999 (or 1024-65535) to 10.20.1.0/24 before the catch-all deny.",
+            "[Fix] Add one outbound entry to acl-0f3a9c1d2e4b5a6c7: aws ec2 create-network-acl-entry --network-acl-id acl-0f3a9c1d2e4b5a6c7 --egress --rule-number 110 --protocol tcp --port-range From=1024,To=65535 --cidr-block 10.20.1.0/24 --rule-action allow. Reversible with delete-network-acl-entry --egress --rule-number 110. Rolling back CHG-2291 (re-associating the old NACL) is the alternative.",
+            "To the customer: AWS did what the docs say. A NACL is stateless, so 'only what the service needs' must include the return traffic to client ephemeral ports. Add a test to the change template: one connection from each client subnet plus a flow-log check for REJECT.",
+            "Not verified by a live run: there is no AWS account where this quest was built. Flow-log field order and the ACCEPT-in/REJECT-out pattern are from the AWS VPC User Guide pages on flow log records and flow log record examples (fetched in this run). The 32768-60999 range is the Linux kernel default for net.ipv4.ip_local_port_range."
           ]
         }
       ]
