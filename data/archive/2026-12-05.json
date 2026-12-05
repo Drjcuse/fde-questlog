@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "date": "2026-12-05",
+  "day": 9,
+  "phase": "skeleton",
+  "headline": {
+    "quick": "5 quick AWS questions: security groups, NACLs and what a flow-log REJECT means",
+    "dungeon": "Half-skeleton trace extractor; SG allows 8443 but it hangs; 10-q TD Resilient quiz"
+  },
+  "intel": {
+    "title": "Flow logs: one ACCEPT in, one REJECT out means a stateless NACL",
+    "bullets": [
+      "Security groups are stateful: responses to allowed traffic are allowed, even if the security group's rules do not permit them.",
+      "Network ACLs are stateless: the response is a separate flow that has to pass the NACL's rules in the other direction.",
+      "The AWS example: a NACL allows inbound ping but not outbound. The default flow log shows two records: ACCEPT for the incoming ping and REJECT for the response.",
+      "If the security group denies the inbound traffic, you get a single REJECT record, because the traffic never reached the instance.",
+      "Engineering insight: read the pair, not one line. Inbound ACCEPT plus a REJECT with source and destination swapped points at a NACL's return path, not the security group."
+    ],
+    "source": {
+      "title": "Amazon VPC User Guide: Flow log record examples (Security group and network ACL rules)",
+      "url": "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-records-examples.html"
+    },
+    "why": "Tomorrow's war-game is a connection that hangs while the security group looks perfect; the flow-log pair tells you which layer dropped it in under a minute.",
+    "question": {
+      "id": "intel-2026-12-05",
+      "q": "A default-format flow log on a server ENI shows ACCEPT for client:41822 -> server:8443 and REJECT for server:8443 -> client:41822 in the same window. Which layer dropped the traffic, why not the security group, and what would one single REJECT record have meant instead?",
+      "a": "The subnet's network ACL dropped the response: NACLs are stateless, so the reply to port 41822 needs its own outbound rule. Not the security group, because security groups are stateful and allow responses to allowed traffic automatically. A single inbound REJECT means the request itself was denied (for example by the security group) and never reached the instance."
+    }
+  },
+  "tiers": {
+    "quick": {
+      "minutes": 15,
+      "xp": 50,
+      "tree_xp": {
+        "aws": 50
+      },
+      "quests": [
+        {
+          "id": "d09-aws-micro",
+          "tree": "aws",
+          "minutes": 9,
+          "title": "Micro-drill: 5 questions on security groups, NACLs and flow logs",
+          "brief": "Warm-up for tonight's war-game. Answer all 5 on paper before you open the key, one line each.",
+          "tasks": [
+            "Q1. A security group allows inbound TCP 8443 from sg-gateway and has no outbound rules at all. A gateway instance connects on 8443. Does the server's reply reach the gateway? Why?",
+            "Q2. A subnet NACL allows inbound TCP 8443 from 10.20.1.0/24 and outbound only TCP 443 to 0.0.0.0/0. A client at 10.20.1.37:41822 connects to a server in that subnet on 8443. What happens to the reply, and why?",
+            "Q3. A NACL has rule 90: deny TCP 22 from 198.51.100.0/24, and rule 100: allow all TCP from 0.0.0.0/0. Can 198.51.100.7 open SSH to an instance in the subnet?",
+            "Q4. A server ENI's flow log shows one REJECT record for an inbound connection to port 5432 and no record for a reply. Which part of the path refused it?",
+            "Q5. A subnet's route table has 10.20.0.0/16 -> local and 0.0.0.0/0 -> a NAT gateway. Is it a public subnet? Can an instance in it receive a connection started from the internet?"
+          ],
+          "done_condition": "You wrote one-line answers to all 5 before opening the key and at least 4 match it.",
+          "answer_key": [
+            "Q1. Yes. Security groups are stateful: the response to allowed inbound traffic is allowed out whatever the outbound rules say.",
+            "Q2. It is dropped. NACLs are stateless, so the reply (source port 8443, destination port 41822) needs an outbound rule that covers port 41822 to 10.20.1.0/24. Only 443 is allowed, so the client sees a timeout, not a refusal.",
+            "Q3. No. NACL rules are evaluated from the lowest number up and the first match wins, so rule 90 denies it before rule 100 is reached.",
+            "Q4. The inbound request was denied before it reached the instance, by the security group or the NACL's inbound rules. A single REJECT does not say which; check both. (An ACCEPT-in plus REJECT-out pair would point at the NACL's outbound rules.)",
+            "Q5. No, it is private: a public subnet needs a route to an internet gateway. A NAT gateway only lets instances start outbound connections; it does not accept connections started from the internet."
+          ]
+        }
+      ]
+    },
+    "standard": {
+      "minutes": 45,
+      "xp": 150,
+      "tree_xp": {
+        "aws": 50,
+        "python": 100
+      },
+      "quests": [
+        {
+          "id": "d09-py-skeleton-trace",
+          "tree": "python",
+          "minutes": 30,
+          "title": "Half-skeleton: extract per-trace summaries from an agent log",
+          "brief": "A captured agent log mixes three traces, a blank line and three broken lines. The report and the checks are given; you write parse() and summarise(), about 25 lines together. AI autocomplete off; the docs for json, dict.setdefault and round are allowed.",
+          "code": "import json\n\n# ---- A captured agent trace log (given) ------------------------------------\nLOG = \"\"\"\\\n{\"ts\": 10.0, \"trace\": \"a1\", \"event\": \"model_call\", \"turn\": 1}\n{\"ts\": 10.4, \"trace\": \"a1\", \"event\": \"tool_call\", \"tool\": \"search_tickets\", \"ok\": true}\n{\"ts\": 10.9, \"trace\": \"b2\", \"event\": \"model_call\", \"turn\": 1}\n{\"ts\": 11.2, \"trace\": \"a1\", \"event\": \"model_call\", \"turn\": 2}\n\n{\"ts\": 11.5, \"trace\": \"b2\", \"event\": \"tool_call\", \"tool\": \"get_ticket\", \"ok\": false, \"error\": \"timeout\"}\n{\"ts\": 11.6, \"trace\": \"a1\", \"event\": \"final\"}\n{\"ts\": 11.7, \"trace\": \"b2\", \"event\": \"model_call\", \"turn\": 2\n{\"ts\": 12.0, \"trace\": \"b2\", \"event\": \"tool_call\", \"tool\": \"get_ticket\", \"ok\": false, \"error\": \"timeout\"}\n[\"not\", \"an\", \"event\"]\n{\"ts\": 12.3, \"event\": \"model_call\", \"turn\": 3}\n{\"ts\": 12.8, \"trace\": \"b2\", \"event\": \"tool_call\", \"tool\": \"search_tickets\", \"ok\": true}\n{\"ts\": 13.9, \"trace\": \"c3\", \"event\": \"model_call\", \"turn\": 1}\n\"\"\"\n\n\n# ---- YOUR PART 1: about 10 lines -------------------------------------------\ndef parse(text):\n    \"\"\"Turn the raw log into (events, bad).\n    events: list of dicts, in file order.\n    Skip blank lines silently (they are not bad).\n    bad: number of non-blank lines that are not valid JSON, are not a JSON\n         object, or have no \"trace\" key.\n    \"\"\"\n    # TODO\n    pass\n\n\n# ---- YOUR PART 2: about 15 lines -------------------------------------------\ndef summarise(events):\n    \"\"\"Group events by \"trace\" and return {trace_id: summary}.\n    summary = {\n      \"turns\":    number of model_call events,\n      \"tools\":    tool names in the order they were called,\n      \"errors\":   number of tool_call events with \"ok\": false,\n      \"seconds\":  last ts minus first ts for that trace, rounded to 1 decimal,\n      \"finished\": True if the trace has a \"final\" event, else False,\n    }\n    \"\"\"\n    # TODO\n    pass\n\n\n# ---- Given: the report and the checks --------------------------------------\ndef report(summary, bad):\n    for tid in sorted(summary):\n        s = summary[tid]\n        flag = \"done\" if s[\"finished\"] else \"OPEN\"\n        print(f'{tid} {flag} turns={s[\"turns\"]} errors={s[\"errors\"]} '\n              f'{s[\"seconds\"]}s tools={\",\".join(s[\"tools\"]) or \"-\"}')\n    print(\"bad lines:\", bad)\n\n\nevents, bad = parse(LOG)\nsummary = summarise(events)\nreport(summary, bad)\n\nassert bad == 3, bad\nassert summary[\"a1\"] == {\"turns\": 2, \"tools\": [\"search_tickets\"], \"errors\": 0,\n                         \"seconds\": 1.6, \"finished\": True}, summary[\"a1\"]\nassert summary[\"b2\"] == {\"turns\": 1, \"tools\": [\"get_ticket\", \"get_ticket\", \"search_tickets\"],\n                         \"errors\": 2, \"seconds\": 1.9, \"finished\": False}, summary[\"b2\"]\nassert summary[\"c3\"][\"seconds\"] == 0.0 and summary[\"c3\"][\"tools\"] == []\nassert parse(\"\\n\\n\") == ([], 0)\nprint(\"PASS\")\n",
+          "tasks": [
+            "Save the code as skel09.py. Run python3 skel09.py; echo $? and write down the exit code and the error line.",
+            "Write parse(): skip blank lines, count non-JSON, non-object and trace-less lines as bad, keep the rest in file order.",
+            "Write summarise(): group by trace and fill turns, tools, errors, seconds and finished as the docstring says.",
+            "Run it until it prints the three trace lines, 'bad lines: 3' and PASS, and echo $? prints 0.",
+            "One line: trace b2 really had two model calls. Why does the report say turns=1, and what would you log to make that visible?"
+          ],
+          "done_condition": "python3 skel09.py prints three trace lines, 'bad lines: 3' and PASS, and echo $? prints 0.",
+          "answer_key": [
+            "Unfilled skeleton (Python 3.13.18), exit code 1: TypeError: cannot unpack non-iterable NoneType object (parse returns None).",
+            "parse: events, bad = [], 0 / for line in text.splitlines(): if not line.strip(): continue / try: obj = json.loads(line) except json.JSONDecodeError: bad += 1; continue / if not isinstance(obj, dict) or \"trace\" not in obj: bad += 1; continue / events.append(obj) / return events, bad",
+            "summarise: out, times = {}, {} / for e in events: s = out.setdefault(e[\"trace\"], {\"turns\": 0, \"tools\": [], \"errors\": 0, \"seconds\": 0.0, \"finished\": False}); times.setdefault(e[\"trace\"], []).append(e[\"ts\"]) / model_call -> turns += 1; tool_call -> tools.append(e[\"tool\"]) and errors += 1 if not e.get(\"ok\", True); final -> finished = True / then for each trace: seconds = round(max(ts) - min(ts), 1) / return out",
+            "Real output of that solution, exit code 0: a1 done turns=2 errors=0 1.6s tools=search_tickets / b2 OPEN turns=1 errors=2 1.9s tools=get_ticket,get_ticket,search_tickets / c3 OPEN turns=1 errors=0 0.0s tools=- / bad lines: 3 / PASS",
+            "Tested wrong versions, each exit code 1: counting blank lines as bad gives AssertionError: 4; leaving out round() gives AssertionError with 'seconds': 1.5999999999999996 for a1 (float subtraction).",
+            "The 3 bad lines: b2's turn-2 model_call (missing closing brace), the JSON list, and the line with no trace key.",
+            "b2 turns=1: its second model_call line is malformed, so parse() drops it. Make the loss visible: log the line number and the first 80 characters of every bad line, or count bad lines per trace when a trace id can still be read."
+          ]
+        }
+      ]
+    },
+    "double": {
+      "minutes": 90,
+      "xp": 325,
+      "tree_xp": {
+        "python": 100,
+        "aws": 120,
+        "wargames": 105
+      },
+      "quests": [
+        {
+          "id": "d09-aws-resilient",
+          "tree": "aws",
+          "minutes": 20,
+          "title": "10 Tutorials Dojo questions: Design Resilient Architectures",
+          "brief": "Still no score in a check-in, so the plan can't rank your weak domains yet. Resilient Architectures is 26% of SAA-C03 and has had only one pass (Day 2). About 2 minutes per question, no lookups while answering.",
+          "tasks": [
+            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for Design Resilient Architectures and answer 10 questions, no lookups.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "For each miss, write one trade-off line in the form 'Pick X over Y when ...'.",
+            "Type your score (x/10) and the missed topics into the check-in's TD fields."
+          ],
+          "done_condition": "The check-in has a score out of 10, and every miss has a 'why the distractor looked right' line and a 'Pick X over Y when' line."
+        },
+        {
+          "id": "d09-wg-nacl-return",
+          "tree": "wargames",
+          "minutes": 25,
+          "title": "War-game: the security group allows 8443 and the connection still hangs",
+          "brief": "A VPC failure after a 'hardening' change. The customer is sure the security group is right, and it is. Read every line, including the flow-log pairs, before you decide. Today's intel card is the key.",
+          "code": "# Customer: platform team, agent-gateway fleet (ap-southeast-2).\n# Quote: \"Since this morning's change window the gateway can't reach the tool\n#         service on 8443. The tool service security group allows 8443 from the\n#         gateway security group, we checked it three times. The connection\n#         just hangs. We rolled the app back and nothing changed. Did AWS break\n#         something in the VPC?\"\n# Change log: CHG-2291, 02:05Z: \"Attach hardened NACL acl-0f3a9c1d2e4b5a6c7 to\n#             the tools subnets. Allow only what the service needs.\"\n\ngateway$ getent hosts tools.internal\n10.20.2.15      tools.internal\n\ngateway$ curl -sS --connect-timeout 5 https://tools.internal:8443/health\ncurl: (28) Connection timed out after 5001 milliseconds\n\ngateway$ curl -sS --connect-timeout 5 https://api.example-saas.com/health\n{\"status\":\"ok\"}\n\ngateway$ sysctl net.ipv4.ip_local_port_range\nnet.ipv4.ip_local_port_range = 32768\t60999\n\n$ aws ec2 describe-security-groups --group-ids sg-0c11aa22bb33cc44d \\\n    --query 'SecurityGroups[0].IpPermissions'\n[\n    {\n        \"IpProtocol\": \"tcp\",\n        \"FromPort\": 8443,\n        \"ToPort\": 8443,\n        \"UserIdGroupPairs\": [\n            {\n                \"GroupId\": \"sg-0e55dd66ee77ff880\",\n                \"UserId\": \"123456789012\"\n            }\n        ],\n        \"IpRanges\": [],\n        \"Ipv6Ranges\": [],\n        \"PrefixListIds\": []\n    }\n]\n\n$ aws ec2 describe-route-tables --filters Name=association.subnet-id,Values=subnet-0a1b2c3d4e5f60718 \\\n    --query 'RouteTables[0].Routes[].[DestinationCidrBlock,GatewayId,NatGatewayId,State]' --output text\n10.20.0.0/16    local   None    active\n0.0.0.0/0       None    nat-0123456789abcdef0   active\n\n# VPC flow log, default format, ENI of the tool service (10.20.2.15).\n# Gateway instance is 10.20.1.37.\n# 01:52Z (before CHG-2291):\n2 123456789012 eni-0b71c2d3e4f5a6b7c 10.20.1.37 10.20.2.15 39114 8443 6 11 1964 1796349120 1796349180 ACCEPT OK\n2 123456789012 eni-0b71c2d3e4f5a6b7c 10.20.2.15 10.20.1.37 8443 39114 6 9 5317 1796349120 1796349180 ACCEPT OK\n# 02:31Z (after CHG-2291):\n2 123456789012 eni-0b71c2d3e4f5a6b7c 10.20.1.37 10.20.2.15 41822 8443 6 3 180 1796351460 1796351520 ACCEPT OK\n2 123456789012 eni-0b71c2d3e4f5a6b7c 10.20.2.15 10.20.1.37 8443 41822 6 3 180 1796351460 1796351520 REJECT OK\n",
+          "tasks": [
+            "One line: is this DNS, routing or the security group? Name the line of evidence that rules out each.",
+            "One line: why does curl time out instead of failing fast with 'Connection refused'?",
+            "One line: read the 02:31Z flow-log pair field by field. Which packets were allowed and which were dropped?",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command, [Fix] the minimal reversible remediation.",
+            "One line to the customer: did AWS break something, and what should CHG-2291 have included?"
+          ],
+          "done_condition": "You wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command, and [Fix] is a single NACL rule you could remove again.",
+          "answer_key": [
+            "Not DNS: getent resolves tools.internal to 10.20.2.15, the ENI in the flow log. Not routing: the 10.20.0.0/16 local route is active and the inbound SYNs arrive (ACCEPT). Not the security group: it allows 8443 from the gateway group, the inbound record is ACCEPT, and security groups are stateful so the reply is allowed automatically.",
+            "A REJECT drops packets silently. Nothing sends a reset back, so the client keeps retrying its SYN until --connect-timeout (5 s) expires. 'Refused' would mean a reset from the host, for example no listener on the port.",
+            "02:31Z: 3 packets, 180 bytes from 10.20.1.37:41822 to 10.20.2.15:8443, protocol 6 (TCP), ACCEPT: the SYNs got in. 3 packets, 180 bytes back from 8443 to 41822, REJECT: the SYN-ACK replies were dropped on the way out. At 01:52Z the same pair was ACCEPT both ways with real payload (1964 and 5317 bytes).",
+            "[C] Since about 02:05Z (CHG-2291 attached acl-0f3a9c1d2e4b5a6c7 to the tools subnets) gateway connections to 10.20.2.15:8443 time out. The tool ENI's flow log shows the inbound flow ACCEPT and the reverse flow 8443 -> 41822 REJECT; at 01:52Z both directions were ACCEPT. DNS resolves, the local route is active, the SG allows 8443 from the gateway SG, and outbound HTTPS to an external host still works.",
+            "[I] The new NACL allows inbound 8443 but has no outbound rule for the reply to the client's ephemeral port (Linux on the gateway uses 32768-60999). NACLs are stateless, so the SYN-ACK hits the default deny.",
+            "[?] aws ec2 describe-network-acls --network-acl-ids acl-0f3a9c1d2e4b5a6c7 --query 'NetworkAcls[0].Entries[?Egress==`true`]' : expected no allow rule that covers TCP 32768-60999 (or 1024-65535) to 10.20.1.0/24 before the catch-all deny.",
+            "[Fix] Add one outbound entry to acl-0f3a9c1d2e4b5a6c7: aws ec2 create-network-acl-entry --network-acl-id acl-0f3a9c1d2e4b5a6c7 --egress --rule-number 110 --protocol tcp --port-range From=1024,To=65535 --cidr-block 10.20.1.0/24 --rule-action allow. Reversible with delete-network-acl-entry --egress --rule-number 110. Rolling back CHG-2291 (re-associating the old NACL) is the alternative.",
+            "To the customer: AWS did what the docs say. A NACL is stateless, so 'only what the service needs' must include the return traffic to client ephemeral ports. Add a test to the change template: one connection from each client subnet plus a flow-log check for REJECT.",
+            "Not verified by a live run: there is no AWS account where this quest was built. Flow-log field order and the ACCEPT-in/REJECT-out pattern are from the AWS VPC User Guide pages on flow log records and flow log record examples (fetched in this run). The 32768-60999 range is the Linux kernel default for net.ipv4.ip_local_port_range."
+          ]
+        }
+      ]
+    }
+  }
+}
