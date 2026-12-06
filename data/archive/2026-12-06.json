@@ -1,0 +1,148 @@
+{
+  "schema": 1,
+  "date": "2026-12-06",
+  "day": 10,
+  "phase": "skeleton",
+  "headline": {
+    "quick": "Trace 17 lines: predict where finally prints when the JSON is bad",
+    "dungeon": "Worker dies 137 at 190 MB RSS; loop returns tool errors; 10-q TD Cost quiz"
+  },
+  "intel": {
+    "title": "tmpfs counts against the container's memory limit",
+    "bullets": [
+      "memory.max is a hard limit: if a cgroup's usage reaches it and can't be reduced, the OOM killer is invoked in that cgroup.",
+      "memory.stat 'file' is filesystem cache including tmpfs and shared memory; 'shmem' is the swap-backed part, such as tmpfs and shm segments. Without swap it can't be reclaimed.",
+      "A memory area is charged to the cgroup that instantiated it and stays charged until it is released: a file written to tmpfs stays on the container's bill until it is deleted.",
+      "memory.events 'oom_kill' counts processes in the cgroup killed by any kind of OOM killer: read it instead of guessing from exit code 137.",
+      "Engineering insight: ps RSS only counts what a process has mapped. tmpfs files written with write() are in no process's RSS, so a big gap between memory.current and summed RSS points at memory.stat shmem."
+    ],
+    "source": {
+      "title": "Linux kernel documentation: Control Group v2 (Memory controller: memory.max, memory.events, memory.stat, Memory Ownership)",
+      "url": "https://docs.kernel.org/admin-guide/cgroup-v2.html"
+    },
+    "why": "Tomorrow's war-game is a worker that is OOM-killed while ps shows it far under its limit; memory.stat tells you where the rest went in one command.",
+    "question": {
+      "id": "intel-2026-12-06",
+      "q": "A container with a 512 MiB memory limit dies with exit 137, yet ps showed its only process at 190 MB RSS. Which memory.stat key do you read first, why is that memory missing from ps, and which memory.events counter confirms the kill?",
+      "a": "shmem (part of file): tmpfs and shm pages are charged to the cgroup that created them and stay charged until the files are deleted, and without swap they can't be reclaimed. Files written to tmpfs are not mapped by any process, so they appear in no RSS. memory.events oom_kill counts processes killed by the OOM killer."
+    }
+  },
+  "tiers": {
+    "quick": {
+      "minutes": 15,
+      "xp": 50,
+      "tree_xp": {
+        "python": 50
+      },
+      "quests": [
+        {
+          "id": "d10-py-micro",
+          "tree": "python",
+          "minutes": 9,
+          "title": "Micro-drill: trace try / except / else / finally on bad tool args",
+          "brief": "Warm-up for tonight's agent loop. Predict the exact output on paper, line by line, before you run anything. No AI, no docs.",
+          "code": "import json\n\ndef run_tool(raw):\n    try:\n        args = json.loads(raw)\n        n = int(args[\"n\"])\n    except json.JSONDecodeError:\n        return \"E:json\"\n    except (KeyError, ValueError) as e:\n        return \"E:\" + type(e).__name__\n    else:\n        return f\"ok:{n * 2}\"\n    finally:\n        print(\"checked\", raw)\n\nfor raw in ['{\"n\": 4}', \"{'n': 4}\", '{\"n\": \"x\"}', '{\"m\": 1}']:\n    print(run_tool(raw))\n",
+          "tasks": [
+            "Write the 8 lines this prints, in order, without running it.",
+            "One line: why does 'checked ...' print before the value run_tool returns?",
+            "One line: which exception does '{\"n\": \"x\"}' raise, and which line raises it?",
+            "Save as micro10.py, run python3 micro10.py; echo $? and compare with your prediction."
+          ],
+          "done_condition": "Your 8 predicted lines match the real output exactly, in order, and echo $? prints 0.",
+          "answer_key": [
+            "Real output (Python 3.13.18), exit code 0: checked {\"n\": 4} / ok:8 / checked {'n': 4} / E:json / checked {\"n\": \"x\"} / E:ValueError / checked {\"m\": 1} / E:KeyError",
+            "finally runs while run_tool is returning, before the caller's print() receives the value, so 'checked' always comes first.",
+            "{\"n\": \"x\"} parses fine; int(\"x\") raises ValueError on the n = int(...) line. {'n': 4} fails earlier in json.loads (single quotes), so it is JSONDecodeError. {\"m\": 1} raises KeyError on args[\"n\"].",
+            "Trap: JSONDecodeError is a subclass of ValueError, so the order of the except clauses matters. Swap them and {'n': 4} would print E:JSONDecodeError instead of E:json."
+          ]
+        }
+      ]
+    },
+    "standard": {
+      "minutes": 45,
+      "xp": 150,
+      "tree_xp": {
+        "python": 50,
+        "wargames": 100
+      },
+      "quests": [
+        {
+          "id": "d10-wg-tmpfs-oom",
+          "tree": "wargames",
+          "minutes": 30,
+          "title": "War-game: OOM-killed at 190 MB RSS with a 512 MB limit",
+          "brief": "A container memory failure the customer has already ruled out twice. Their numbers are real. Read every line of evidence, then decide where the other 300 MB lives. Today's intel card is the key.",
+          "code": "# Customer: platform team, agent-worker fleet (one Docker host, cgroup v2).\n# Quote: \"agent-worker dies with exit 137 every two hours or so and Docker\n#         restarts it. ps says python3 uses about 190 MB and the limit is\n#         512 MB, so it can't be memory. We already looked for a leak and the\n#         heap is flat. Is Docker killing it for no reason?\"\n# Change log: 2.4.0 (last week): \"Cache tool attachments locally so repeated\n#             tool calls skip the download. ATTACHMENT_CACHE_DIR=/scratch/attachments\"\n\nhost$ docker events --since 8h --filter container=agent-worker --filter event=oom --filter event=die\n2026-12-05T22:58:10.402117935Z container oom 3f9c2a7d81be (image=registry.internal/agent-worker:2.4.1, name=agent-worker)\n2026-12-05T22:58:10.588301442Z container die 3f9c2a7d81be (exitCode=137, image=registry.internal/agent-worker:2.4.1, name=agent-worker)\n2026-12-06T01:04:51.117842006Z container oom 3f9c2a7d81be (image=registry.internal/agent-worker:2.4.1, name=agent-worker)\n2026-12-06T01:04:51.301557120Z container die 3f9c2a7d81be (exitCode=137, image=registry.internal/agent-worker:2.4.1, name=agent-worker)\n2026-12-06T03:12:44.118204512Z container oom 3f9c2a7d81be (image=registry.internal/agent-worker:2.4.1, name=agent-worker)\n2026-12-06T03:12:44.296610834Z container die 3f9c2a7d81be (exitCode=137, image=registry.internal/agent-worker:2.4.1, name=agent-worker)\n\nhost$ docker inspect agent-worker --format '{{.RestartCount}} {{.HostConfig.Memory}} {{.HostConfig.RestartPolicy.Name}} {{json .HostConfig.Tmpfs}}'\n9 536870912 unless-stopped {\"/scratch\":\"\"}\n\nhost$ journalctl -k --since \"2026-12-06 03:12\" --until \"2026-12-06 03:13\" | grep -i killed\nDec 06 03:12:44 dockhost-02 kernel: Memory cgroup out of memory: Killed process 48211 (python3) total-vm:1062408kB, anon-rss:201356kB, file-rss:18232kB, shmem-rss:0kB, UID:1000 pgtables:812kB oom_score_adj:0\n\nhost$ docker stats --no-stream agent-worker\nCONTAINER ID   NAME           CPU %     MEM USAGE / LIMIT   MEM %     NET I/O          BLOCK I/O     PIDS\n3f9c2a7d81be   agent-worker   3.12%     468.2MiB / 512MiB   91.45%    1.21GB / 88MB    0B / 4.1MB    9\n\nhost$ docker exec agent-worker ps -o pid,rss,etime,cmd\n    PID   RSS     ELAPSED CMD\n      1 190464    01:47:20 python3 -m worker\n     58   3412       00:00 ps -o pid,rss,etime,cmd\n\nhost$ docker exec agent-worker df -h /scratch\nFilesystem      Size  Used Avail Use% Mounted on\ntmpfs           7.8G  271M  7.6G   4% /scratch\n\nhost$ docker exec agent-worker sh -c 'ls /scratch/attachments | wc -l; du -sh /scratch/attachments'\n1438\n271M\t/scratch/attachments\n",
+          "tasks": [
+            "One line: who killed python3, the kernel or Docker? Name the two lines of evidence.",
+            "One line: add up what you can see. The limit is 512 MiB, RSS is about 186 MiB. Where is the rest, and why does ps not show it?",
+            "One line: why does every restart 'fix' it for about two hours?",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command, [Fix] the minimal reversible remediation.",
+            "One line to the customer: why raising the limit to 1 GB is not the fix."
+          ],
+          "done_condition": "You wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command with an expected result, and [Fix] can be undone by reverting one setting.",
+          "answer_key": [
+            "The kernel's memory-cgroup OOM killer: the journal line 'Memory cgroup out of memory: Killed process 48211 (python3)' and docker events 'container oom' followed by 'die (exitCode=137)'. 137 = 128 + 9 (SIGKILL). Docker only reports it and restarts the container (unless-stopped, RestartCount 9).",
+            "docker stats shows 468.2 MiB charged; ps shows 190464 kB (about 186 MiB) RSS. The gap of about 280 MiB is mostly the 271M of attachment files in the tmpfs at /scratch. tmpfs pages are charged to the container's memory cgroup (memory.stat file/shmem) but are not mapped by any process, so no RSS includes them. At the kill, anon-rss was only 201356 kB (about 197 MiB): the rest of the 512 MiB was tmpfs.",
+            "A --tmpfs mount lives only as long as the container runs. Each restart starts with an empty /scratch, and the uncapped cache takes about two hours to fill the remaining ~300 MiB.",
+            "[C] Since 2.4.0 started caching attachments in /scratch (a --tmpfs mount, HostConfig.Tmpfs {\"/scratch\":\"\"}, no size), agent-worker is OOM-killed about every 2 h (docker events oom + die exitCode=137 at 22:58, 01:04, 03:12 UTC; kernel 'Memory cgroup out of memory: Killed process 48211 (python3) ... anon-rss:201356kB'). Limit 536870912 bytes. Now: 468.2 MiB charged, python3 RSS 190464 kB, /scratch/attachments holds 1438 files and 271M.",
+            "[I] The attachment cache on tmpfs has no eviction. Its pages are shmem charged to the container's cgroup and can't be reclaimed without swap, so anon (~190 MiB) plus the growing cache reaches 512 MiB and the kernel kills the only process.",
+            "[?] docker exec agent-worker grep -E '^(anon|file|shmem) ' /sys/fs/cgroup/memory.stat : expected shmem of about 280 MiB (in bytes), close to the size of /scratch, with anon near the RSS. (Then cat /sys/fs/cgroup/memory.events: max is non-zero.)",
+            "[Fix] Move the cache off tmpfs: recreate the container with a disk-backed volume and point the setting at it, e.g. -v agent-cache:/var/cache/agent -e ATTACHMENT_CACHE_DIR=/var/cache/agent. Undo by reverting the env var. Follow-up: add a size cap or TTL eviction to the cache. Capping the tmpfs (--tmpfs /scratch:size=64m) also stops the OOM, but turns it into ENOSPC errors in the app.",
+            "To the customer: a 1 GB limit only moves the kill to about every six hours, because the cache grows without bound. The leak is in the filesystem, not the heap, which is why the heap looked flat.",
+            "Not verified by a live run: there is no Docker host where this quest was built. The memory.max, memory.stat file/shmem, memory.events oom_kill and Memory Ownership statements were checked against the kernel's cgroup-v2 documentation in this run. Docker's tmpfs mounts are unbounded unless tmpfs-size is set, and the kernel default for an unsized tmpfs is half of RAM, which is why df shows 7.8G."
+          ]
+        }
+      ]
+    },
+    "double": {
+      "minutes": 90,
+      "xp": 325,
+      "tree_xp": {
+        "python": 115,
+        "aws": 105,
+        "wargames": 105
+      },
+      "quests": [
+        {
+          "id": "d10-py-skeleton-loop",
+          "tree": "python",
+          "minutes": 25,
+          "title": "Half-skeleton: multi-turn tool loop that returns errors to the model",
+          "brief": "The tools, a scripted fake model and the checks are given. You write run_agent(), about 20 lines: call the model, run the tool, and turn every failure into a tool message instead of an exception, with a turn cap. AI autocomplete off; the docs for json and exceptions are allowed.",
+          "code": "import json\n\n# ---- Given: tools ----------------------------------------------------------\nTICKETS = {\"T-17\": {\"status\": \"open\", \"owner\": \"kai\"}}\n\ndef get_ticket(ticket_id):\n    return TICKETS[ticket_id]              # KeyError for an unknown id\n\ndef close_ticket(ticket_id, note):\n    TICKETS[ticket_id][\"status\"] = \"closed\"\n    return {\"closed\": ticket_id, \"note\": note}\n\nTOOLS = {\"get_ticket\": get_ticket, \"close_ticket\": close_ticket}\n\n\n# ---- Given: a scripted fake model (no network, no API key) -----------------\ndef make_fake_model(script):\n    \"\"\"Returns call_model(messages) that replays the script one reply per call.\n    A reply is {\"type\": \"tool_call\", \"name\": ..., \"args\": \"<JSON text>\"}\n    or {\"type\": \"final\", \"text\": ...}.\"\"\"\n    replies = iter(script)\n    def call_model(messages):\n        return next(replies)\n    return call_model\n\nSCRIPT = [\n    {\"type\": \"tool_call\", \"name\": \"get_ticket\", \"args\": '{\"ticket_id\": \"T-71\"}'},\n    {\"type\": \"tool_call\", \"name\": \"get_ticket\", \"args\": '{\"ticket_id\": \"T-17\"'},\n    {\"type\": \"tool_call\", \"name\": \"lookup_owner\", \"args\": '{\"ticket_id\": \"T-17\"}'},\n    {\"type\": \"tool_call\", \"name\": \"get_ticket\", \"args\": '{\"ticket_id\": \"T-17\"}'},\n    {\"type\": \"tool_call\", \"name\": \"close_ticket\", \"args\": '{\"ticket_id\": \"T-17\"}'},\n    {\"type\": \"tool_call\", \"name\": \"close_ticket\", \"args\": '{\"ticket_id\": \"T-17\", \"note\": \"fixed\"}'},\n    {\"type\": \"final\", \"text\": \"T-17 closed.\"},\n]\n\n\n# ---- YOUR PART: about 20 lines ---------------------------------------------\ndef run_agent(call_model, user_text, max_turns=8):\n    \"\"\"Multi-turn loop. Returns (final_text_or_None, messages).\n    messages starts as [{\"role\": \"user\", \"content\": user_text}].\n    Each turn: reply = call_model(messages).\n      - \"final\": append {\"role\": \"assistant\", \"content\": text}; return (text, messages).\n      - \"tool_call\": append {\"role\": \"assistant\", \"tool\": name, \"args\": args_text},\n        then run the tool and append exactly one\n        {\"role\": \"tool\", \"name\": name, \"ok\": bool, \"content\": str}.\n        Never raise. On failure, ok is False and content starts with:\n          \"bad_args: \"     args are not valid JSON (or not a JSON object)\n          \"unknown_tool: \" name not in TOOLS\n          \"tool_error: \"   the tool raised; add the exception type name\n        On success, ok is True and content is json.dumps(result).\n    If max_turns model calls pass without \"final\", return (None, messages).\n    \"\"\"\n    # TODO\n    pass\n\n\n# ---- Given: checks ---------------------------------------------------------\nfinal, msgs = run_agent(make_fake_model(SCRIPT), \"Close T-17 if kai owns it.\")\nfor m in msgs:\n    if m[\"role\"] == \"tool\":\n        print(\"tool\", m[\"name\"], m[\"ok\"], m[\"content\"][:40])\nprint(\"final:\", final)\n\ntool_msgs = [m for m in msgs if m[\"role\"] == \"tool\"]\nassert final == \"T-17 closed.\", final\nassert [m[\"ok\"] for m in tool_msgs] == [False, False, False, True, False, True]\nassert tool_msgs[0][\"content\"].startswith(\"tool_error: KeyError\")\nassert tool_msgs[1][\"content\"].startswith(\"bad_args: \")\nassert tool_msgs[2][\"content\"].startswith(\"unknown_tool: \")\nassert tool_msgs[4][\"content\"].startswith(\"tool_error: TypeError\")\nassert len(msgs) == 14, len(msgs)\nassert TICKETS[\"T-17\"][\"status\"] == \"closed\"\n\ncapped, msgs2 = run_agent(make_fake_model(SCRIPT), \"loop\", max_turns=3)\nassert capped is None and len(msgs2) == 7, (capped, len(msgs2))\nprint(\"PASS\")\n",
+          "tasks": [
+            "Save the code as skel10.py. Run python3 skel10.py; echo $? and write down the exit code and the error line.",
+            "Write run_agent(): the loop, the final branch and the turn cap first. Run it and read which check fails.",
+            "Add the error returns: bad_args for JSON that doesn't parse or isn't an object, unknown_tool, and tool_error with the exception type name.",
+            "Run it until it prints six tool lines, 'final: T-17 closed.' and PASS, and echo $? prints 0.",
+            "One line: the model's 5th call forgets the note argument. What does it see, and why is that better than the loop crashing?"
+          ],
+          "done_condition": "python3 skel10.py prints six tool lines, 'final: T-17 closed.' and PASS, and echo $? prints 0.",
+          "answer_key": [
+            "Unfilled skeleton (Python 3.13.18), exit code 1: TypeError: cannot unpack non-iterable NoneType object (run_agent returns None).",
+            "run_agent: messages = [user msg] / for _ in range(max_turns): reply = call_model(messages) / if final: append assistant content, return (text, messages) / append {role assistant, tool, args} / try: args = json.loads(raw); if not isinstance(args, dict): raise ValueError('not an object') except ValueError as e: ok, content = False, f'bad_args: {e}' / else: if name not in TOOLS: unknown_tool; else: try: ok, content = True, json.dumps(TOOLS[name](**args)) except Exception as e: ok, content = False, f'tool_error: {type(e).__name__}: {e}' / append {role tool, name, ok, content} / after the loop: return None, messages",
+            "Real output of that solution, exit code 0: tool get_ticket False tool_error: KeyError: 'T-71' / tool get_ticket False bad_args: Expecting ',' delimiter: line / tool lookup_owner False unknown_tool: lookup_owner / tool get_ticket True {\"status\": \"open\", \"owner\": \"kai\"} / tool close_ticket False tool_error: TypeError: close_ticket() mi / tool close_ticket True {\"closed\": \"T-17\", \"note\": \"fixed\"} / final: T-17 closed. / PASS",
+            "Tested wrong versions, each exit code 1: no try/except around the tool call crashes on the first reply with KeyError: 'T-71'; while True instead of the turn cap fails the last check with AssertionError: ('T-17 closed.', 14).",
+            "Catching ValueError around json.loads is enough: json.JSONDecodeError is a subclass of ValueError.",
+            "5th call: the model gets ok False and 'tool_error: TypeError: close_ticket() missing 1 required positional argument: 'note'', so it can retry with the note (as the 6th call does). A crash would end the whole run and lose every earlier turn."
+          ]
+        },
+        {
+          "id": "d10-aws-cost",
+          "tree": "aws",
+          "minutes": 20,
+          "title": "10 Tutorials Dojo questions: Design Cost-Optimized Architectures",
+          "brief": "Still no score in a check-in, so weak domains are not ranked yet. Cost-Optimized is 20% of SAA-C03 and has had only one pass (Day 5). About 2 minutes per question, no lookups while answering.",
+          "tasks": [
+            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for Design Cost-Optimized Architectures and answer 10 questions, no lookups.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "For each miss, write one trade-off line in the form 'Pick X over Y when ...'.",
+            "Type your score (x/10) and the missed topics into the check-in's TD fields."
+          ],
+          "done_condition": "The check-in has a score out of 10, and every miss has a 'why the distractor looked right' line and a 'Pick X over Y when' line."
+        }
+      ]
+    }
+  }
+}
