@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "date": "2026-12-07",
+  "day": 11,
+  "phase": "blank",
+  "headline": {
+    "quick": "5 quick AWS questions on ACM: what renews itself, what never does",
+    "dungeon": "Blank-file JSON loop; cert expired, reimport broke the chain; 10-q TD Secure quiz"
+  },
+  "intel": {
+    "title": "ACM warns you about every certificate, but only renews the ones it issued",
+    "bullets": [
+      "ACM sends a daily 'ACM Certificate Approaching Expiration' EventBridge event for every active certificate: public, private and imported.",
+      "The events start 45 days before expiry for private and imported certificates and 30 days before for public ones. PutAccountConfiguration changes the timing, separately for each account and Region.",
+      "ACM starts renewal itself only for eligible certificates it issued. Imported certificates must be reissued and reimported before they expire, or the service using them has an outage.",
+      "'Certificate Expired' and 'Certificate Renewal Action Required' events are not sent for imported certificates, so the approaching-expiration event is the only warning ACM sends for them.",
+      "Engineering insight: an alarm on DaysToExpiry is per CertificateArn and covers only the certificates someone remembered. One EventBridge rule on the approaching-expiration event covers every certificate in the Region, including the one imported a year ago."
+    ],
+    "source": {
+      "title": "AWS Certificate Manager User Guide: Amazon EventBridge support for ACM",
+      "url": "https://docs.aws.amazon.com/acm/latest/userguide/supported-events.html"
+    },
+    "why": "Tomorrow's war-game is an imported certificate that expired while the team believed ACM renews everything; this one event rule is the guard they were missing.",
+    "question": {
+      "id": "intel-2026-12-07",
+      "q": "An account has an imported certificate on an ALB and a public ACM-issued certificate on CloudFront, with default settings. When does each start producing daily 'ACM Certificate Approaching Expiration' events, which one can ACM renew by itself, and what changes the timing?",
+      "a": "Imported: from 45 days before expiry. Public ACM-issued: from 30 days before. ACM only renews eligible certificates it issued, so the imported one must be reissued and reimported. PutAccountConfiguration changes the timing, per account and Region."
+    }
+  },
+  "tiers": {
+    "quick": {
+      "minutes": 15,
+      "xp": 50,
+      "tree_xp": {
+        "aws": 50
+      },
+      "quests": [
+        {
+          "id": "d11-aws-micro",
+          "tree": "aws",
+          "minutes": 9,
+          "title": "Micro-drill: 5 questions on ACM certificate renewal and expiry",
+          "brief": "Warm-up for tonight's war-game. Answer all 5 on paper, one line each, before you open the key.",
+          "tasks": [
+            "Q1. A team imported a certificate from their internal CA into ACM and attached it to an ALB 11 months ago. Will ACM renew it before it expires? What must they do, and how do they keep the ALB association?",
+            "Q2. A DNS-validated ACM certificate is in use on an ALB. During a DNS clean-up someone deleted the _xxxx CNAME records ACM created. What does ACM check 45 days before expiry, and what happens now?",
+            "Q3. A DNS-validated ACM certificate still has its CNAME records but was never attached to any AWS service and never exported. Will managed renewal renew it?",
+            "Q4. You attach an ACM certificate to a CloudFront distribution. In which Region must the certificate be? And for an ALB in ap-southeast-2?",
+            "Q5. A CloudWatch alarm watches DaysToExpiry for one CertificateArn. What does ACM publish for that certificate after it expires, and which ACM signal covers every certificate in the Region, imported ones included?"
+          ],
+          "done_condition": "You wrote one-line answers to all 5 before opening the key and at least 4 match it.",
+          "answer_key": [
+            "Q1. No. Imported certificates are not eligible for managed renewal. Get a new certificate from the CA and reimport it with --certificate-arn set to the existing ARN: that keeps the ARN and the service associations, so the ALB picks it up.",
+            "Q2. At 45 days before expiry ACM checks that the certificate is in use by an AWS service and that every ACM-provided CNAME record is present in public DNS. The CNAMEs are gone, so it can't validate the domain: it sends AWS Health and EventBridge events at 30, 15, 7, 3 and 1 days before expiry. Put the CNAME records back.",
+            "Q3. No. Managed renewal needs the certificate to be in use by (associated with) an AWS service, or to have been exported. An unused certificate is left to expire.",
+            "Q4. CloudFront: us-east-1 (N. Virginia), whatever Region your origin is in. ALB: the same Region as the load balancer, ap-southeast-2. ACM certificates are regional.",
+            "Q5. Nothing: ACM publishes DaysToExpiry twice a day per certificate and stops after the certificate expires, so the alarm sees missing data. The 'ACM Certificate Approaching Expiration' EventBridge event is sent daily for every active certificate, including imported ones (from 45 days before expiry for private and imported, 30 for public)."
+          ]
+        }
+      ]
+    },
+    "standard": {
+      "minutes": 45,
+      "xp": 150,
+      "tree_xp": {
+        "aws": 50,
+        "python": 100
+      },
+      "quests": [
+        {
+          "id": "d11-py-blank-structured",
+          "tree": "python",
+          "minutes": 30,
+          "title": "Blank file: structured-output loop that re-asks on bad JSON",
+          "brief": "First blank-file day. The checker below is given; loop11.py starts empty and you write all of it, 30 to 60 lines. AI autocomplete off; the docs for json, isinstance and exceptions are allowed. The fake model is scripted, so no network and no API key.",
+          "code": "# check11.py - given. Your code goes in loop11.py next to this file.\nfrom loop11 import run\n\ndef scripted(replies):\n    \"\"\"Fake model: replays replies in order, records len(messages) per call.\"\"\"\n    seen = []\n    def call_model(messages):\n        seen.append(len(messages))\n        return replies[len(seen) - 1]\n    return call_model, seen\n\nGOOD = '{\"title\": \"TLS cert expired\", \"severity\": \"high\", \"tags\": [\"tls\", \"acm\"]}'\nCASES = [\n    (\"first try\", [GOOD], True, 1, [1]),\n    (\"prose then enum then good\", [\n        'Sure! Here is the ticket: ' + GOOD,\n        '{\"title\": \"TLS cert expired\", \"severity\": \"urgent\", \"tags\": [\"tls\"]}',\n        GOOD], True, 3, [1, 3, 5]),\n    (\"never valid, cap 3\", [\n        '[\"not\", \"an\", \"object\"]',\n        '{\"title\": \"x\", \"severity\": \"low\"}',\n        '{\"title\": \"x\", \"severity\": \"low\", \"tags\": [true]}',\n        GOOD], False, 3, [1, 3, 5]),\n    (\"empty title\", [\n        '{\"title\": \"  \", \"severity\": \"low\", \"tags\": []}', GOOD], True, 2, [1, 3]),\n]\n\npassed = 0\nfor name, replies, want_ok, want_turns, want_seen in CASES:\n    model, seen = scripted(replies)\n    out = run(model, \"File a ticket for the outage.\", max_turns=3)\n    good = (out[\"ok\"] == want_ok and out[\"turns\"] == want_turns and seen == want_seen\n            and (out.get(\"ticket\") == {\"title\": \"TLS cert expired\", \"severity\": \"high\",\n                                       \"tags\": [\"tls\", \"acm\"]} if want_ok else bool(out.get(\"error\"))))\n    passed += good\n    print((\"PASS \" if good else \"FAIL \") + name, \"->\", out[\"ok\"], out[\"turns\"], seen,\n          out.get(\"error\", \"\"))\nprint(f\"{passed}/{len(CASES)} checks passed\")\nraise SystemExit(0 if passed == len(CASES) else 1)\n",
+          "tasks": [
+            "Save the code as check11.py. Create an empty loop11.py next to it and run python3 check11.py; echo $?. Write down the error line and the exit code.",
+            "In loop11.py write parse_ticket(text): json.loads, then raise ValueError with a short reason unless the result is an object with a non-blank string 'title', 'severity' in low/medium/high, and 'tags' a list of strings. Return {title, severity, tags}.",
+            "Write run(call_model, prompt, max_turns=3): messages starts as [{'role': 'user', 'content': prompt}]. Each turn call the model and parse. On success return {'ok': True, 'ticket': ..., 'turns': n}. On ValueError append the assistant reply AND a user message that names the error, then try again. After max_turns failures return {'ok': False, 'error': <last reason>, 'turns': max_turns}.",
+            "Run until it prints 4 PASS lines and '4/4 checks passed', and echo $? prints 0.",
+            "One line: the third case's 4th reply is valid JSON. Why must your loop never see it?"
+          ],
+          "done_condition": "python3 check11.py prints four PASS lines and '4/4 checks passed', and echo $? prints 0.",
+          "answer_key": [
+            "With loop11.py holding only an empty run() (Python 3.13.18): exit code 1, last line TypeError: 'NoneType' object is not subscriptable. With an empty loop11.py the import fails with ImportError (cannot import name 'run').",
+            "Reference solution, 35 lines: parse_ticket = json.loads / isinstance(data, dict) / each key present / title is a str and title.strip() / severity in {'low','medium','high'} / isinstance(tags, list) and all(isinstance(t, str) for t in tags), each failure raises ValueError(reason). run = for turn in range(1, max_turns + 1): reply = call_model(messages); try: ticket = parse_ticket(reply) except ValueError as e: error = str(e); append {'role': 'assistant', 'content': reply}; append {'role': 'user', 'content': f'Invalid: {error}. Reply with the JSON object only.'}; continue; return ok. After the loop return {'ok': False, 'error': error, 'turns': max_turns}.",
+            "Real output of that solution, exit code 0: PASS first try -> True 1 [1] / PASS prose then enum then good -> True 3 [1, 3, 5] / PASS never valid, cap 3 -> False 3 [1, 3, 5] tags must be a list of strings / PASS empty title -> True 2 [1, 3] / 4/4 checks passed",
+            "Tested wrong versions, each exit code 1: appending only the error message (not the assistant reply) gives seen [1, 2, 3] and '1/4 checks passed'; catching json.JSONDecodeError instead of ValueError lets your own ValueError escape: ValueError: severity must be one of ['high', 'low', 'medium'].",
+            "Why the assistant reply goes back in: the model must see what it said and why it was rejected, otherwise it is re-asked the same question blind. That is why the message count per call is 1, 3, 5.",
+            "4th reply: with max_turns=3 the loop has to stop after the 3rd model call. If your cap is off by one you call the model a 4th time, seen becomes [1, 3, 5, 7] and the case fails."
+          ]
+        }
+      ]
+    },
+    "double": {
+      "minutes": 90,
+      "xp": 325,
+      "tree_xp": {
+        "python": 115,
+        "aws": 105,
+        "wargames": 105
+      },
+      "quests": [
+        {
+          "id": "d11-aws-secure",
+          "tree": "aws",
+          "minutes": 20,
+          "title": "10 Tutorials Dojo questions: Design Secure Architectures",
+          "brief": "Still no score in a check-in, so weak domains are not ranked yet. Secure is the biggest SAA-C03 domain (30%) and its last pass was Day 6. About 2 minutes per question, no lookups while answering.",
+          "tasks": [
+            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for Design Secure Architectures and answer 10 questions, no lookups.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "For each miss, write one trade-off line in the form 'Pick X over Y when ...'.",
+            "Type your score (x/10) and the missed topics into the check-in's TD fields."
+          ],
+          "done_condition": "The check-in has a score out of 10, and every miss has a 'why the distractor looked right' line and a 'Pick X over Y when' line."
+        },
+        {
+          "id": "d11-wg-tls-expiry-chain",
+          "tree": "wargames",
+          "minutes": 25,
+          "title": "War-game: the certificate ACM 'renews automatically' expired, and the fix broke it again",
+          "brief": "Two stacked TLS faults on one internal endpoint. The customer is certain about one thing that isn't true. Read every line, including the shell history and the directory listing.",
+          "code": "# Customer: integrations team. The agent fleet calls tools-api.northwind.internal\n#           through an internal ALB in ap-southeast-2 (HTTPS listener, ACM certificate).\n# Quote (Mon 7 Dec, 08:40 AWST): \"Since about 8 last night every tool call fails with\n#   SSL errors. Nothing was deployed over the weekend. ACM renews our certificates\n#   automatically, so it can't be the cert. At 09:10 on-call reimported a fresh cert\n#   from our internal CA and now the error text is different. The target group health\n#   checks have been green the whole time.\"\n# Clients trust only the root: /etc/pki/northwind/root-g2.pem (Northwind Root CA G2).\n\nagent$ grep -E 'tool=search_kb' /var/log/agent/worker.log | sed -n '1p;2p;$p'\n2026-12-06T19:58:41+08:00 INFO  tool=search_kb status=200 latency_ms=212\n2026-12-06T20:00:03+08:00 ERROR tool=search_kb urllib.error.URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1035)>\n2026-12-07T09:11:27+08:00 ERROR tool=search_kb urllib.error.URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1035)>\n\n# 08:55, before the reimport\nops$ aws acm describe-certificate --certificate-arn arn:aws:acm:ap-southeast-2:111122223333:certificate/7c1e0d52-4b8a-4f3e-9a61-2d7e5c90b1aa \\\n       --query 'Certificate.[DomainName,Type,Status,NotAfter,RenewalEligibility]' --output text\ntools-api.northwind.internal\tIMPORTED\tEXPIRED\t2026-12-06T12:00:00+00:00\tINELIGIBLE\n\nops$ aws acm describe-certificate --certificate-arn arn:aws:acm:ap-southeast-2:111122223333:certificate/0a9f3b11-6e2c-4d7a-8b05-c4f1e2d3a6b7 \\\n       --query 'Certificate.[DomainName,Type,Status,NotAfter,RenewalEligibility]' --output text\nportal.northwind.example\tAMAZON_ISSUED\tISSUED\t2027-05-14T23:59:59+00:00\tELIGIBLE\n\nops$ aws cloudwatch describe-alarms --alarm-name-prefix acm- \\\n       --query 'MetricAlarms[].[AlarmName,MetricName,StateValue,Dimensions[0].Value]' --output text\nacm-portal-days-to-expiry\tDaysToExpiry\tOK\tarn:aws:acm:ap-southeast-2:111122223333:certificate/0a9f3b11-6e2c-4d7a-8b05-c4f1e2d3a6b7\n\nops$ echo | openssl s_client -connect tools-api.northwind.internal:443 -servername tools-api.northwind.internal -CAfile /etc/pki/northwind/root-g2.pem   # 08:52\ndepth=2 O = Northwind Internal, CN = Northwind Root CA G2\nverify return:1\ndepth=1 O = Northwind Internal, CN = Northwind Issuing CA 3\nverify return:1\ndepth=0 O = Northwind Internal, CN = tools-api.northwind.internal\nverify error:num=10:certificate has expired\nnotAfter=Dec  6 12:00:00 2026 GMT\n---\nCertificate chain\n 0 s:O = Northwind Internal, CN = tools-api.northwind.internal\n   i:O = Northwind Internal, CN = Northwind Issuing CA 3\n   v:NotBefore: Dec  6 00:00:00 2025 GMT; NotAfter: Dec  6 12:00:00 2026 GMT\n 1 s:O = Northwind Internal, CN = Northwind Issuing CA 3\n   i:O = Northwind Internal, CN = Northwind Root CA G2\n   v:NotBefore: Jan  1 00:00:00 2025 GMT; NotAfter: Jan  1 00:00:00 2029 GMT\n---\nVerify return code: 10 (certificate has expired)\n\n# 09:10, on-call's reimport (copied from their shell history)\nops$ aws acm import-certificate --certificate-arn arn:aws:acm:ap-southeast-2:111122223333:certificate/7c1e0d52-4b8a-4f3e-9a61-2d7e5c90b1aa \\\n       --certificate fileb://tools-api.crt --private-key fileb://tools-api.key\n{\n    \"CertificateArn\": \"arn:aws:acm:ap-southeast-2:111122223333:certificate/7c1e0d52-4b8a-4f3e-9a61-2d7e5c90b1aa\"\n}\n\nops$ echo | openssl s_client -connect tools-api.northwind.internal:443 -servername tools-api.northwind.internal -CAfile /etc/pki/northwind/root-g2.pem   # 09:14\ndepth=0 O = Northwind Internal, CN = tools-api.northwind.internal\nverify error:num=20:unable to get local issuer certificate\nverify return:1\ndepth=0 O = Northwind Internal, CN = tools-api.northwind.internal\nverify error:num=21:unable to verify the first certificate\n---\nCertificate chain\n 0 s:O = Northwind Internal, CN = tools-api.northwind.internal\n   i:O = Northwind Internal, CN = Northwind Issuing CA 3\n   v:NotBefore: Dec  6 00:00:00 2026 GMT; NotAfter: Dec  6 23:59:59 2027 GMT\n---\nVerify return code: 21 (unable to verify the first certificate)\n\nops$ ls ~/certs/2026-12-renewal/\ntools-api.crt  tools-api.key  northwind-issuing-ca3.pem\n",
+          "tasks": [
+            "One line: why didn't 'ACM renews our certificates automatically' apply here? Name the two fields that prove it.",
+            "One line: why did the error change at 09:11, and what does a 'Certificate chain' with only entry 0 tell you?",
+            "One line: why did no alarm fire, and why do green target-group health checks say nothing about this failure?",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command with its expected result, [Fix] the minimal reversible remediation.",
+            "One line to the customer: what one change stops the next imported certificate expiring unnoticed?"
+          ],
+          "done_condition": "You wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command with an expected result, and [Fix] keeps the same certificate ARN.",
+          "answer_key": [
+            "Type IMPORTED and RenewalEligibility INELIGIBLE. ACM only renews eligible certificates it issued; imported ones must be reissued and reimported. The AMAZON_ISSUED portal certificate is the one that renews itself, which is why the team believed it.",
+            "NotAfter 2026-12-06T12:00:00+00:00 is 20:00 AWST on Sunday; the first 'certificate has expired' error is at 20:00:03. At 09:10 the reimport had no --certificate-chain, so the ALB now serves the new leaf alone. Clients trust only the root, so they can't link the leaf (issued by Northwind Issuing CA 3) to it: verify error 20 'unable to get local issuer certificate'. Before the reimport the chain had entry 1 (the intermediate).",
+            "The only ACM alarm watches DaysToExpiry for the portal certificate's ARN, not this one; nobody routed the 'Approaching Expiration' events, which ACM sends for imported certificates from 45 days out. Health checks run from the load balancer to the targets and never use the listener's certificate, so they stay green.",
+            "[C] tools-api's ACM certificate is IMPORTED, INELIGIBLE, NotAfter 12:00 UTC (20:00 AWST) 6 Dec; tool calls fail from 20:00:03 with 'certificate has expired'. After the 09:10 reimport (no --certificate-chain) s_client shows only chain entry 0 and verify error 20/21; the agent now fails with 'unable to get local issuer certificate'. northwind-issuing-ca3.pem sits unused in the renewal folder.",
+            "[I] Two faults: (1) the imported certificate was never renewed because ACM does not renew imported certificates and no alert covered it; (2) the reimport left out the intermediate, so clients that trust only Northwind Root CA G2 cannot build a path to it.",
+            "[?] echo | openssl s_client -connect tools-api.northwind.internal:443 -servername tools-api.northwind.internal -showcerts 2>/dev/null | grep -c 'BEGIN CERTIFICATE'  -> prints 1 now (leaf only); 2 once the chain is served. (Checked against a local test server: leaf only = 1, leaf plus intermediate = 2.)",
+            "[Fix] Reimport to the same ARN with the chain: aws acm import-certificate --certificate-arn <same ARN> --certificate fileb://tools-api.crt --private-key fileb://tools-api.key --certificate-chain fileb://northwind-issuing-ca3.pem. Reimporting keeps the ARN and the ALB association, so there is no listener change; the previous state can be restored by reimporting again. Then s_client should end 'Verify return code: 0 (ok)'.",
+            "Customer line: add one EventBridge rule for 'ACM Certificate Approaching Expiration' that pages on-call; it covers every certificate in the Region, imported ones included, from 45 days before expiry. Raising alarm thresholds per ARN only covers the certificates someone remembered.",
+            "Evidence note: the openssl and Python error lines were produced on a real test server (Python 3.13.18, OpenSSL 3.0.13) with an expired leaf plus intermediate, then with the leaf alone; output trimmed, names changed."
+          ]
+        }
+      ]
+    }
+  }
+}
