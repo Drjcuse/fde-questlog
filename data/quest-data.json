@@ -1,30 +1,30 @@
 {
   "schema": 1,
-  "date": "2026-12-08",
-  "day": 12,
+  "date": "2026-12-09",
+  "day": 13,
   "phase": "blank",
   "headline": {
-    "quick": "Trace a 10-line log parser by hand: 5 outputs, 2 traps",
-    "dungeon": "10-q TD High-Performing; blank-file CLI log parser; a boundary blocks a GSI query"
+    "quick": "5 quick AWS questions: RDS failover, read replicas and lock waits",
+    "dungeon": "Blank-file retry wrapper; a 1-column migration freezes orders; 10-q TD Resilient"
   },
   "intel": {
-    "title": "A permissions boundary only takes away: fix the boundary, not the role policy",
+    "title": "Lock:Relation: one waiting DDL statement can stall every query on the table",
     "bullets": [
-      "A role's effective permissions are the intersection of its identity-based policies and its permissions boundary. A boundary sets the maximum and grants nothing on its own.",
-      "An explicit deny in either policy overrides any allow.",
-      "Resource-based policies: a grant to an IAM role ARN is still limited by an implicit deny in the boundary. A grant to an IAM user ARN, or directly to a role session ARN, in the same account is not.",
-      "Boundaries apply to users and roles. They are the guard rail in the delegated-admin pattern: developers may create roles only if each new role carries the platform team's boundary.",
-      "Engineering insight: because it is an intersection, widening the role's own policy (even to dynamodb:*) cannot get past what the boundary leaves out. The change belongs in the boundary, which usually another team owns, so find that owner first."
+      "Lock:Relation means a query is waiting to acquire a lock on a table or view that another transaction currently holds.",
+      "ACCESS EXCLUSIVE can block all concurrent access. DROP TABLE, TRUNCATE, VACUUM FULL and CLUSTER take it implicitly, and it is the default mode of a LOCK TABLE with no mode named.",
+      "CREATE INDEX without CONCURRENTLY conflicts with INSERT, UPDATE and DELETE, which take ROW EXCLUSIVE locks.",
+      "A blocking transaction lets go only when it commits or rolls back, is cancelled, its session disconnects, or a timeout or deadlock check ends it.",
+      "Engineering insight: AWS recommends SET lock_timeout at session level (or NOWAIT) so a statement that cannot get its lock gives up, instead of a blocked session causing a pile-up of blocked sessions behind it. Put it at the top of every migration."
     ],
     "source": {
-      "title": "AWS IAM User Guide: Permissions boundaries for IAM entities",
-      "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html"
+      "title": "Amazon RDS User Guide: Lock:Relation wait event",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/wait-event.lockrelation.html"
     },
-    "why": "Tomorrow's war-game is a team that granted dynamodb:* to 'rule IAM out' and lost an hour; knowing the intersection rule ends that in one read of the error message.",
+    "why": "Tomorrow's war-game is a 'harmless' one-column migration that froze an orders table for 15 minutes; this wait event and lock_timeout are how you see it and stop it in one minute.",
     "question": {
-      "id": "intel-2026-12-08",
-      "q": "A role's identity policy allows dynamodb:* on *. Its permissions boundary allows dynamodb:Query only on table/orders. (a) Can the role Query the index table/orders/index/by-day? (b) The table's resource-based policy grants the role ARN Query on that index. Does that change (a)? (c) Would the boundary alone, with no identity policy, let the role Query table/orders?",
-      "a": "(a) No: the index has its own ARN, the boundary does not allow it, and effective permissions are the intersection. (b) No: a resource-based grant to an IAM role ARN is still limited by an implicit deny in the boundary (a grant to the role session ARN would not be). (c) No: a boundary grants nothing on its own; it only caps what identity-based policies allow."
+      "id": "intel-2026-12-09",
+      "q": "Performance Insights on RDS for PostgreSQL shows Lock:Relation as the top wait while CPU is flat. What is every waiting session doing, which lock mode blocks all concurrent access, and which session setting makes a migration give up instead of joining the pile-up?",
+      "a": "Waiting to acquire a lock on a table or view that another transaction holds. ACCESS EXCLUSIVE (taken by DROP TABLE, TRUNCATE, VACUUM FULL, CLUSTER, a bare LOCK TABLE, and most ALTER TABLE forms). SET lock_timeout (or NOWAIT) at session level, so the statement fails with 'canceling statement due to lock timeout' instead of waiting."
     }
   },
   "tiers": {
@@ -32,29 +32,29 @@
       "minutes": 15,
       "xp": 50,
       "tree_xp": {
-        "python": 50
+        "aws": 50
       },
       "quests": [
         {
-          "id": "d12-py-micro",
-          "tree": "python",
+          "id": "d13-aws-micro",
+          "tree": "aws",
           "minutes": 9,
-          "title": "Micro-drill: trace a 10-line log-line parser by hand",
-          "brief": "Warm-up for tonight's blank-file CLI parser. No running it first: predict all 5 printed lines on paper, then run it once to check.",
-          "code": "def parse_line(line):\n    parts = line.split()\n    if len(parts) < 2 or parts[1] not in (\"INFO\", \"WARN\", \"ERROR\"):\n        return None\n    fields = {}\n    for token in parts[2:]:\n        key, sep, value = token.partition(\"=\")\n        if sep and key not in fields:\n            fields[key] = value\n    return parts[1], fields.get(\"tool\", \"?\"), fields.get(\"status\")\n\n\nprint(parse_line(\"2026-12-07T09:11:27+08:00 ERROR tool=search_kb status=503\"))\nprint(parse_line(\"2026-12-07T09:11:28+08:00 WARN  tool=get_ticket retry=2 tool=x\"))\nprint(parse_line(\"2026-12-07T09:11:29+08:00 error tool=search_kb\"))\nprint(parse_line(\"2026-12-07T09:11:30+08:00 INFO msg=a=b status=\"))\nprint(parse_line(\"   \"))\n",
+          "title": "Micro-drill: 5 questions on RDS failover, replicas and lock waits",
+          "brief": "Warm-up for tonight's war-game and the Resilient quiz. Answer all 5 on paper, one line each, before you open the key.",
           "tasks": [
-            "Write the exact output of each of the 5 print calls (a tuple or None) before running anything.",
-            "For call 2, say which tool value wins and why.",
-            "For call 4, say what fields holds after the loop.",
-            "Save the code as micro12.py, run python3 micro12.py and mark each prediction right or wrong."
+            "Q1. An RDS for PostgreSQL Multi-AZ DB instance deployment (one standby) is CPU-bound on reads. Can you point the reporting jobs at the standby? If not, name two ways to scale reads.",
+            "Q2. That instance fails over to the standby. What happens to the endpoint the app connects to, and what must the app do for the failover to be short?",
+            "Q3. A read replica shows ReplicaLag of 900 seconds. Is RDS for PostgreSQL replica replication synchronous or asynchronous, and what does a user reading from the replica see?",
+            "Q4. A Lambda function scales to 1,500 concurrent executions and each opens its own connection; the database hits max_connections. Which AWS service fixes this without rewriting the queries, and what does it also help with during a failover?",
+            "Q5. Performance Insights shows Lock:Relation as the top wait and CPU is flat. What is a session in that wait doing, and name two statements that take an ACCESS EXCLUSIVE lock."
           ],
-          "done_condition": "You wrote all 5 predictions before running the file, and at least 4 match the real output.",
+          "done_condition": "You wrote one-line answers to all 5 before opening the key and at least 4 match it.",
           "answer_key": [
-            "Real output (Python 3.13.18, exit code 0): ('ERROR', 'search_kb', '503') / ('WARN', 'get_ticket', None) / None / ('INFO', '?', '') / None",
-            "Call 2: the first tool= wins because of 'key not in fields'; there is no status key, so .get returns None. The double space after WARN does not matter: split() with no argument splits on any run of whitespace.",
-            "Call 3: 'error' is lower case, so it is not in the tuple and the function returns None.",
-            "Call 4: partition splits at the first '=' only, so fields = {'msg': 'a=b', 'status': ''}. No tool key gives '?', and 'status=' gives an empty string, not None.",
-            "Call 5: '   '.split() is [], len < 2, so None (and no IndexError, because the length check runs first)."
+            "Q1. No. In a Multi-AZ DB instance deployment the standby serves no traffic. Scale reads with read replicas, or use a Multi-AZ DB cluster deployment, whose two standbys are readable.",
+            "Q2. The endpoint name stays the same: RDS points its DNS record at the new primary. The app must drop broken connections and reconnect, and must not cache the old DNS answer for long (for example a JVM with an unbounded DNS cache).",
+            "Q3. Asynchronous. Reads from the replica can be about 15 minutes stale; writes made in that window are not there yet. Send read-after-write traffic to the primary.",
+            "Q4. RDS Proxy: it pools and shares database connections, so many Lambda executions use few database connections. During a failover it keeps client connections open and routes to the new primary, so the app does not wait on DNS.",
+            "Q5. It is waiting to acquire a lock on a table or view that another transaction holds (not using CPU). ACCESS EXCLUSIVE: DROP TABLE, TRUNCATE, VACUUM FULL, CLUSTER, LOCK TABLE with no mode, and most forms of ALTER TABLE."
           ]
         }
       ]
@@ -63,23 +63,34 @@
       "minutes": 45,
       "xp": 150,
       "tree_xp": {
-        "python": 50,
-        "aws": 100
+        "aws": 50,
+        "python": 100
       },
       "quests": [
         {
-          "id": "d12-aws-performing",
-          "tree": "aws",
+          "id": "d13-py-blank-retry",
+          "tree": "python",
           "minutes": 30,
-          "title": "10 Tutorials Dojo questions: Design High-Performing Architectures",
-          "brief": "Still no score in a check-in, so weak domains are not ranked yet. High-Performing (24% of SAA-C03) was last drilled on Day 8, the longest gap of the four domains. About 2 minutes per question, no lookups while answering.",
+          "title": "Blank file: a model-call wrapper that retries only what it should",
+          "brief": "Blank-file day 3. The checker is given; wrapper13.py starts empty and you write all of it (about 20 to 40 lines). AI autocomplete off; docs for exceptions, getattr, time and random are allowed. The fake model is scripted and sleep is injected, so nothing waits and no network or API key is used.",
+          "code": "# check13.py - given. Your code goes in wrapper13.py next to this file.\nfrom wrapper13 import call_with_retry\n\nclass APIError(Exception):\n    def __init__(self, status, retry_after=None):\n        super().__init__(f\"HTTP {status}\")\n        self.status, self.retry_after = status, retry_after\n\ndef scripted(outcomes):\n    \"\"\"Fake model: each call returns or raises the next outcome.\"\"\"\n    calls = []\n    def call_model(messages):\n        calls.append(len(messages))\n        item = outcomes[len(calls) - 1]\n        if isinstance(item, BaseException):\n            raise item\n        return item\n\n    return call_model, calls\n\nMSGS = [{\"role\": \"user\", \"content\": \"Summarise ticket 4211.\"}]\nCASES = [\n    # name, outcomes, kwargs, rand, want (reply or exception class), want_calls, want_sleeps\n    (\"ok first try\", [\"done\"], {}, 1.0, \"done\", 1, []),\n    (\"503 then timeout then ok\", [APIError(503), TimeoutError(\"read\"), \"done\"], {}, 1.0, \"done\", 3, [0.5, 1.0]),\n    (\"429 honours retry_after\", [APIError(429, retry_after=2.5), \"done\"], {}, 1.0, \"done\", 2, [2.5]),\n    (\"400 is not retried\", [APIError(400), \"done\"], {}, 1.0, APIError, 1, []),\n    (\"bug is not retried\", [KeyError(\"choices\"), \"done\"], {}, 1.0, KeyError, 1, []),\n    (\"500 forever, 4 attempts\", [APIError(500)] * 5, {}, 1.0, APIError, 4, [0.5, 1.0, 2.0]),\n    (\"cap then jitter\", [APIError(502)] * 6, {\"max_attempts\": 5, \"base\": 1.0, \"cap\": 3.0}, 0.5,\n     APIError, 5, [0.5, 1.0, 1.5, 1.5]),\n]\n\npassed = 0\nfor name, outcomes, kwargs, r, want, want_calls, want_sleeps in CASES:\n    model, calls = scripted(outcomes)\n    sleeps = []\n    try:\n        got = call_with_retry(model, MSGS, sleep=sleeps.append, rand=lambda: r, **kwargs)\n    except Exception as exc:\n        got = exc\n    if isinstance(want, type):\n        ok_result = isinstance(got, want)\n    else:\n        ok_result = got == want\n    good = ok_result and len(calls) == want_calls and sleeps == want_sleeps\n    passed += good\n    print((\"PASS \" if good else \"FAIL \") + name, \"->\", repr(got), len(calls), sleeps)\nprint(f\"{passed}/{len(CASES)} checks passed\")\nraise SystemExit(0 if passed == len(CASES) else 1)\n",
           "tasks": [
-            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for Design High-Performing Architectures and answer 10 questions, no lookups.",
-            "For each miss, write one line: why the distractor looked right to you.",
-            "For each miss, write one trade-off line in the form 'Pick X over Y when ...'.",
-            "Type your score (x/10) and the missed topics into the check-in's TD fields."
+            "Save the code as check13.py. Create an empty wrapper13.py next to it and run python3 check13.py; echo $?. Write down the error line and the exit code.",
+            "Write call_with_retry(call_model, messages, *, max_attempts=4, base=0.5, cap=8.0, sleep=time.sleep, rand=random.random). Return the first successful reply. max_attempts counts the first call.",
+            "Retry only TimeoutError, ConnectionError, or an exception whose status attribute is 429 or 500 and above. Re-raise everything else at once (a 400 or a bug in your own code).",
+            "Before retry n (n = 1 for the first retry) sleep retry_after if the exception has one that is not None, otherwise rand() * min(cap, base * 2 ** (n - 1)). Never sleep after the last attempt: re-raise the last exception.",
+            "Run until it prints 7 PASS lines and '7/7 checks passed', and echo $? prints 0.",
+            "One line: in 'cap then jitter', why must rand() multiply after the cap, not before it?"
           ],
-          "done_condition": "The check-in has a score out of 10, and every miss has a 'why the distractor looked right' line and a 'Pick X over Y when' line."
+          "done_condition": "python3 check13.py prints seven PASS lines and '7/7 checks passed', and echo $? prints 0.",
+          "answer_key": [
+            "With an empty wrapper13.py (Python 3.13.18): exit code 1, last line ImportError: cannot import name 'call_with_retry' from 'wrapper13'.",
+            "Reference solution, 29 lines: is_retryable(exc) = isinstance(exc, (TimeoutError, ConnectionError)) or (isinstance(getattr(exc, 'status', None), int) and (status == 429 or status >= 500)). backoff_delay = exc.retry_after if it is not None, else rand() * min(cap, base * 2 ** (n - 1)). call_with_retry: for attempt in range(1, max_attempts + 1): try: return call_model(messages) / except Exception as exc: if not is_retryable(exc) or attempt == max_attempts: raise / sleep(backoff_delay(exc, attempt, base, cap, rand)).",
+            "Real output of that solution, exit code 0: PASS ok first try -> 'done' 1 [] / PASS 503 then timeout then ok -> 'done' 3 [0.5, 1.0] / PASS 429 honours retry_after -> 'done' 2 [2.5] / PASS 400 is not retried -> APIError('HTTP 400') 1 [] / PASS bug is not retried -> KeyError('choices') 1 [] / PASS 500 forever, 4 attempts -> APIError('HTTP 500') 4 [0.5, 1.0, 2.0] / PASS cap then jitter -> APIError('HTTP 502') 5 [0.5, 1.0, 1.5, 1.5] / 7/7 checks passed",
+            "Tested wrong versions, each exit code 1: a stub that just returns call_model(messages) gives 3/7; sleeping after the last attempt too gives 5/7 (the 500 case sleeps [0.5, 1.0, 2.0, 4.0]); retrying every exception gives 5/7 (the 400 and KeyError cases return 'done' after one retry); min(cap, rand() * base * 2 ** (n - 1)) gives 6/7 with sleeps [0.5, 1.0, 2.0, 3.0].",
+            "Jitter after the cap: once the exponential delay reaches the cap, rand() * cap still spreads clients between 0 and cap. Jitter before the cap lets every client that draws a large number hit exactly the cap, so a fleet that failed together retries together again.",
+            "Why the bug case matters: a KeyError from your own parsing is not a transient fault. Retrying it 4 times wastes tokens and hides the real traceback."
+          ]
         }
       ]
     },
@@ -87,61 +98,50 @@
       "minutes": 90,
       "xp": 325,
       "tree_xp": {
-        "python": 120,
-        "aws": 100,
+        "python": 115,
+        "aws": 105,
         "wargames": 105
       },
       "quests": [
         {
-          "id": "d12-py-blank-cli",
-          "tree": "python",
-          "minutes": 25,
-          "title": "Blank file: CLI log parser with argparse and real exit codes",
-          "brief": "The checker below is given; logparse12.py starts empty and you write all of it (about 40 to 55 lines). AI autocomplete off; the docs for argparse, collections.Counter, sorted and str.partition are allowed. Standard library only, no network.",
-          "code": "# check12.py - given. Your code goes in logparse12.py next to this file.\nimport subprocess, sys, tempfile\nfrom pathlib import Path\n\nLOG = \"\"\"2026-12-07T09:11:27+08:00 ERROR tool=search_kb status=503 latency_ms=3001\n2026-12-07T09:11:28+08:00 INFO  tool=get_ticket status=200 latency_ms=88\n2026-12-07T09:11:29+08:00 ERROR tool=get_ticket error=\"timeout after 30s\"\n2026-12-07T09:11:30+08:00 WARN  tool=search_kb retry=1\n2026-12-07T09:11:31+08:00 ERROR tool=search_kb status=503\n\n2026-12-07T09:11:32+08:00 ERROR status=500 note=no-tool-field\n2026-12-07T09:11:33+08:00 DEBUG tool=search_kb cache=miss\n2026-12-07T09:11:34+08:00 ERROR tool=send_mail status=429\n2026-12-07T09:11:35+08:00 WARN  tool=get_ticket retry=1\n2026-12-07T09:11:36+08:00 ERROR tool=create_pr status=403\n2026-12-07T09:11:3\n2026-12-07T09:11:37+08:00 WARN  tool=search_kb retry=2\n\"\"\"\nQUIET = \"2026-12-07T10:00:00+08:00 INFO  tool=search_kb status=200\\n\"\n\nd = Path(tempfile.mkdtemp())\n(d / \"agent.log\").write_text(LOG)\n(d / \"quiet.log\").write_text(QUIET)\nlog, quiet = str(d / \"agent.log\"), str(d / \"quiet.log\")\n\nCASES = [\n    (\"default: ERROR, top 3\", [log], 0,\n     \"search_kb 2\\ncreate_pr 1\\nget_ticket 1\\nskipped=4\\n\", \"\"),\n    (\"WARN, top 1\", [log, \"--level\", \"WARN\", \"--top\", \"1\"], 0,\n     \"search_kb 2\\nskipped=4\\n\", \"\"),\n    (\"no matches\", [quiet], 1, \"no matching lines\\n\", \"\"),\n    (\"missing file\", [str(d / \"nope.log\")], 2, \"\", \"cannot read\"),\n    (\"bad level\", [log, \"--level\", \"DEBUG\"], 2, \"\", \"invalid choice\"),\n    (\"top must be >= 1\", [log, \"--top\", \"0\"], 2, \"\", \"--top\"),\n]\n\npassed = 0\nfor name, args, want_code, want_out, want_err in CASES:\n    p = subprocess.run([sys.executable, \"logparse12.py\", *args],\n                       capture_output=True, text=True)\n    good = p.returncode == want_code and p.stdout == want_out and want_err in p.stderr\n    passed += good\n    print((\"PASS \" if good else \"FAIL \") + name, \"-> exit\", p.returncode,\n          repr(p.stdout), p.stderr.strip().splitlines()[-1:] if p.stderr else \"\")\nprint(f\"{passed}/{len(CASES)} checks passed\")\nraise SystemExit(0 if passed == len(CASES) else 1)\n",
+          "id": "d13-aws-resilient",
+          "tree": "aws",
+          "minutes": 20,
+          "title": "10 Tutorials Dojo questions: Design Resilient Architectures",
+          "brief": "Still no score in a check-in, so weak domains are not ranked yet. Resilient (26% of SAA-C03) was last drilled on Day 9, now the longest gap of the four domains. About 2 minutes per question, no lookups while answering.",
           "tasks": [
-            "Save the code as check12.py, create an empty logparse12.py next to it, run python3 check12.py; echo $? and write down the score line and exit code.",
-            "CLI: python3 logparse12.py LOGFILE [--level INFO|WARN|ERROR] [--top N]. Default level ERROR, default top 3. --top below 1 must be rejected by argparse (exit 2, message names --top).",
-            "A line is valid when its 2nd field is INFO, WARN or ERROR and it has a non-empty tool=<name> token. Everything else (blank, truncated, DEBUG, no tool) counts as skipped.",
-            "Print '<tool> <count>' for the chosen level, highest count first, ties in alphabetical order, at most N lines, then 'skipped=<k>'. No matching lines: print 'no matching lines' and exit 1. Unreadable file: message containing 'cannot read' on stderr, exit 2.",
-            "Run until it prints 6 PASS lines and '6/6 checks passed', and echo $? prints 0.",
-            "One line: why would Counter.most_common(3) fail the first case?"
+            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for Design Resilient Architectures and answer 10 questions, no lookups.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "For each miss, write one trade-off line in the form 'Pick X over Y when ...'.",
+            "Type your score (x/10) and the missed topics into the check-in's TD fields."
           ],
-          "done_condition": "python3 check12.py prints six PASS lines and '6/6 checks passed', and echo $? prints 0.",
-          "answer_key": [
-            "With an empty logparse12.py (Python 3.13.18): every case runs, exits 0 and prints nothing, so 6 FAIL lines, '0/6 checks passed', exit code 1. With no file at all, each case exits 2 with \"can't open file\".",
-            "Reference solution, 55 lines: LEVELS tuple; positive_int(text) raises argparse.ArgumentTypeError('must be at least 1') below 1; parse(line) = split(), reject len < 2 or level not in LEVELS, return (level, value) for the first token whose partition('=') gives key 'tool' and a non-empty value; main: add_argument('logfile'), ('--level', choices=LEVELS, default='ERROR'), ('--top', type=positive_int, default=3); open in try/except OSError -> print to stderr, return 2; Counter per tool for the level, skipped += 1 when parse returns None; sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:args.top]; sys.exit(main()).",
-            "Real output of that solution, exit code 0: PASS default: ERROR, top 3 -> 'search_kb 2\\ncreate_pr 1\\nget_ticket 1\\nskipped=4\\n' / PASS WARN, top 1 / PASS no matches -> exit 1 / PASS missing file -> exit 2 'error: cannot read ...: No such file or directory' / PASS bad level -> exit 2 \"argument --level: invalid choice: 'DEBUG' (choose from 'INFO', 'WARN', 'ERROR')\" / PASS top must be >= 1 -> exit 2 'argument --top: must be at least 1' / 6/6 checks passed",
-            "skipped=4 is the blank line, the ERROR line with no tool field, the DEBUG line and the truncated line. The line with error=\"timeout after 30s\" splits into odd tokens but still has tool=get_ticket, so it counts.",
-            "Tested wrong versions, each exit code 1, '5/6 checks passed': counts.most_common(args.top) prints get_ticket and send_mail after search_kb (ties keep insertion order, not alphabetical), so case 1 fails; type=int for --top accepts 0 and prints only 'skipped=4' with exit 0, so the last case fails.",
-            "Why exit codes matter: a shell script or CI step reads $?, not your text. 0 = found something, 1 = ran fine but nothing matched (like grep), 2 = you called it wrong."
-          ]
+          "done_condition": "The check-in has a score out of 10, and every miss has a 'why the distractor looked right' line and a 'Pick X over Y when' line."
         },
         {
-          "id": "d12-wg-boundary-gsi",
+          "id": "d13-wg-migration-lock",
           "tree": "wargames",
-          "minutes": 20,
-          "title": "War-game: dynamodb:* on the role, and the index query is still AccessDenied",
-          "brief": "One IAM fault and two red herrings, both of them things the customer did to 'rule IAM out'. The error message already tells you which policy type to look at. Read the whole of it.",
-          "code": "# Customer: platform team. The agent fleet runs on ECS Fargate in ap-southeast-2 with the\n#           task role agent-tools-task. Developers create and edit their own task roles\n#           (delegated admin), but every role they create must carry the permissions boundary\n#           dev-delegated-boundary. The platform team owns that boundary.\n# Quote (Tue 8 Dec, 10:05 AWST): \"We shipped the find_runs tool at 09:30. It reads the\n#   tool-runs table through the by-trace index. get_run works, every find_runs call is\n#   AccessDenied. The role policy clearly allows it. At 09:40 we gave the role dynamodb:*\n#   to rule IAM out and it still fails, and Priya runs the same query from her laptop\n#   fine. So it has to be a DynamoDB problem.\"\n\nagent$ grep -E 'tool=(get_run|find_runs)' /var/log/agent/worker.log | sed -n '1p;2p;$p'\n2026-12-08T09:31:02+08:00 INFO  tool=get_run status=200 latency_ms=14\n2026-12-08T09:31:05+08:00 ERROR tool=find_runs botocore.exceptions.ClientError: An error occurred (AccessDeniedException) when calling the Query operation: User: arn:aws:sts::111122223333:assumed-role/agent-tools-task/5d1c9e0b7a2f4c3e8b61f0a9d2e47c15 is not authorized to perform: dynamodb:Query on resource: arn:aws:dynamodb:ap-southeast-2:111122223333:table/tool-runs/index/by-trace because no permissions boundary allows the dynamodb:Query action\n2026-12-08T09:52:40+08:00 ERROR tool=find_runs botocore.exceptions.ClientError: An error occurred (AccessDeniedException) when calling the Query operation: User: arn:aws:sts::111122223333:assumed-role/agent-tools-task/5d1c9e0b7a2f4c3e8b61f0a9d2e47c15 is not authorized to perform: dynamodb:Query on resource: arn:aws:dynamodb:ap-southeast-2:111122223333:table/tool-runs/index/by-trace because no permissions boundary allows the dynamodb:Query action\n\nops$ aws iam get-role --role-name agent-tools-task --query 'Role.PermissionsBoundary'\n{\n    \"PermissionsBoundaryType\": \"Policy\",\n    \"PermissionsBoundaryArn\": \"arn:aws:iam::111122223333:policy/dev-delegated-boundary\"\n}\n\nops$ aws iam get-role-policy --role-name agent-tools-task --policy-name tool-runs-access --query 'PolicyDocument.Statement'\n[\n    {\n        \"Sid\": \"ToolRuns\",\n        \"Effect\": \"Allow\",\n        \"Action\": [\"dynamodb:GetItem\", \"dynamodb:Query\", \"dynamodb:PutItem\"],\n        \"Resource\": [\n            \"arn:aws:dynamodb:ap-southeast-2:111122223333:table/tool-runs\",\n            \"arn:aws:dynamodb:ap-southeast-2:111122223333:table/tool-runs/index/*\"\n        ]\n    },\n    {\n        \"Sid\": \"RuleOutIam0940\",\n        \"Effect\": \"Allow\",\n        \"Action\": \"dynamodb:*\",\n        \"Resource\": \"*\"\n    }\n]\n\nops$ aws iam get-policy --policy-arn arn:aws:iam::111122223333:policy/dev-delegated-boundary \\\n       --query 'Policy.[DefaultVersionId,UpdateDate]' --output text\nv4\t2026-12-02T03:17:44+00:00\n\n# platform-team changelog, dev-delegated-boundary\n#   v4 (2 Dec): DataPlane - add tool-runs table for the run-history feature\n\n# Priya's laptop, 09:58\ndev$ aws sts get-caller-identity --query Arn --output text\narn:aws:sts::111122223333:assumed-role/AWSReservedSSO_DeveloperAccess_3f9a1c2b7d8e6f05/priya\ndev$ aws dynamodb query --table-name tool-runs --index-name by-trace \\\n       --key-condition-expression 'trace_id = :t' \\\n       --expression-attribute-values '{\":t\": {\"S\": \"tr-7f3a91\"}}' --select COUNT\n{\n    \"Count\": 3,\n    \"ScannedCount\": 3,\n    \"ConsumedCapacity\": null\n}\n",
+          "minutes": 25,
+          "title": "War-game: a one-column migration froze the orders table and CPU says nothing is wrong",
+          "brief": "An RDS for PostgreSQL lock pile-up. The customer is right about one fact and wrong about what it means, and is about to do something that will not help. Read every column, especially blocked_by and xact_age.",
+          "code": "# Customer: platform team, orders service on RDS for PostgreSQL 16 (ap-southeast-2).\n# Quote (Wed 9 Dec, 10:20 AWST): \"Since about 10:05 every order lookup times out. CPU is at\n#   9%, there are no slow queries in the log, and the only change today was the release\n#   at 10:04, which just adds one nullable column. Adding a nullable column is instant in\n#   Postgres, so it can't be the migration. Should we fail over to the standby?\"\n# The orders-api runs every query with statement_timeout = 5s.\n\napi$ grep -E 'GET /orders' /var/log/orders-api/app.log | sed -n '1p;2p;$p'\n2026-12-09T10:04:51+08:00 INFO  GET /orders/42098 200 latency_ms=4\n2026-12-09T10:05:14+08:00 ERROR GET /orders/42111 500 psycopg.errors.QueryCanceled: canceling statement due to statement timeout\n2026-12-09T10:19:58+08:00 ERROR GET /orders/42139 500 psycopg.errors.QueryCanceled: canceling statement due to statement timeout\n\ndeploy$ tail -3 /var/log/deploy/migrate-v42.log\n2026-12-09T10:04:57+08:00 running 0042_add_refund_reason.sql\n2026-12-09T10:04:57+08:00 SQL: alter table orders add column refund_reason text;\n2026-12-09T10:04:57+08:00 waiting for statement to finish...\n\n# Performance Insights, database load by wait event, 10:05-10:20: top wait Lock:Relation; CPU flat.\n\ndba=> select pid, usename, application_name, state, wait_event_type, wait_event,\n             pg_blocking_pids(pid) as blocked_by,\n             date_trunc('second', now() - xact_start) as xact_age, left(query, 60) as query\n      from pg_stat_activity where datname = 'shop' and pid <> pg_backend_pid() order by xact_start;\n pid  |  usename  | application_name |        state        | wait_event_type | wait_event | blocked_by | xact_age |                            query\n------+-----------+------------------+---------------------+-----------------+------------+------------+----------+--------------------------------------------------------------\n 8395 | reporting | finance-export   | idle in transaction | Client          | ClientRead | {}         | 02:41:07 | select count(*) from orders where created_at > now() - inter\n 8400 | migrator  | migrate-v42      | active              | Lock            | relation   | {8395}     | 00:15:23 | alter table orders add column refund_reason text;\n 8408 | app       | orders-api       | active              | Lock            | relation   | {8400}     | 00:00:03 | select id, status, total_cents from orders where id = 42141;\n 8409 | app       | orders-api       | active              | Lock            | relation   | {8400}     | 00:00:02 | select id, status, total_cents from orders where id = 42142;\n 8410 | app       | orders-api       | active              | Lock            | relation   | {8400}     | 00:00:01 | select id, status, total_cents from orders where id = 42143;\n(5 rows)\n\ndba=> select l.pid, a.application_name, l.mode, l.granted\n      from pg_locks l join pg_stat_activity a using (pid)\n      where l.relation = 'orders'::regclass order by l.granted desc, a.xact_start;\n pid  | application_name |        mode         | granted\n------+------------------+---------------------+---------\n 8395 | finance-export   | AccessShareLock     | t\n 8400 | migrate-v42      | AccessExclusiveLock | f\n 8408 | orders-api       | AccessShareLock     | f\n 8409 | orders-api       | AccessShareLock     | f\n 8410 | orders-api       | AccessShareLock     | f\n(5 rows)\n",
           "tasks": [
-            "One line: why did adding dynamodb:* at 09:40 change nothing? Quote the phrase in the error that tells you.",
-            "One line: why does Priya's laptop query prove the index and the query are fine, but say nothing about the task role?",
-            "One line: name the exact resource ARN being denied, and why an allow on table/tool-runs does not cover it.",
+            "One line: the customer says adding a nullable column is instant. What part of that is true, and what does the ALTER need before it can run at all?",
+            "One line: the finance-export session holds only an AccessShareLock, which never conflicts with the API's AccessShareLock. So why are the API SELECTs waiting? Use the blocked_by column.",
+            "One line: would failing over to the standby fix this? Say why or why not.",
             "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command with its expected result, [Fix] the minimal reversible remediation.",
-            "One line to the customer: who has to make the fix, and why removing the boundary from the role is the wrong fix."
+            "One line to the customer: what one line at the top of every migration stops a repeat?"
           ],
-          "done_condition": "You wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command with an expected result, and [Fix] changes the boundary (not the role policy) and says how to roll it back.",
+          "done_condition": "You wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command with an expected result, and [Fix] unblocks the API without killing the finance session first.",
           "answer_key": [
-            "'because no permissions boundary allows the dynamodb:Query action'. Effective permissions are the intersection of the role's identity policy and its boundary, so widening the identity side to dynamodb:* cannot add anything the boundary leaves out. The identity policy already allowed index/*; it was never the problem.",
-            "Priya's call runs as an SSO DeveloperAccess role session, a different principal without this boundary. It proves the by-trace index exists and the key condition is valid. It does not test agent-tools-task's permissions at all.",
-            "arn:aws:dynamodb:ap-southeast-2:111122223333:table/tool-runs/index/by-trace. A global secondary index is its own resource ARN (table/<name>/index/<index>), and a Query on an index is authorized against that ARN. get_run works because GetItem targets the table ARN, which boundary v4 added on 2 Dec.",
-            "[C] Since 09:31 every find_runs Query fails with AccessDeniedException on table/tool-runs/index/by-trace 'because no permissions boundary allows the dynamodb:Query action'; get_run (GetItem on the table) returns 200. agent-tools-task carries boundary dev-delegated-boundary, default v4 from 2 Dec, whose changelog added the tool-runs table. The role's own policy allows Query on table/tool-runs/index/* and, since 09:40, dynamodb:* on *; errors continue at 09:52.",
-            "[I] Boundary v4 lists the table ARN table/tool-runs but not its indexes, so Query on the by-trace index is implicitly denied by the boundary even though the role policy allows it.",
-            "[?] aws iam get-policy-version --policy-arn arn:aws:iam::111122223333:policy/dev-delegated-boundary --version-id v4 --query 'PolicyVersion.Document.Statement[?Effect==`Allow`].Resource'  -> expected: the list contains ...:table/tool-runs but no ...:table/tool-runs/index/* entry.",
-            "[Fix] Platform team: aws iam create-policy-version --policy-arn <boundary ARN> --policy-document file://boundary-v5.json --set-as-default, where v5 is v4 plus arn:aws:dynamodb:ap-southeast-2:111122223333:table/tool-runs/index/* in the DataPlane statement. Rollback: aws iam set-default-policy-version --version-id v4 (a managed policy keeps at most 5 versions, so delete an old one first if needed). Then the team removes the RuleOutIam0940 statement: it is far broader than needed.",
-            "Customer line: the platform team owns dev-delegated-boundary and adds the index ARN; removing the boundary would let a developer-created role do anything its own policy (now dynamodb:* on *) says, which is exactly what the delegated-admin guard rail exists to stop.",
-            "Evidence note: the AccessDenied wording follows the format in the IAM guide 'Troubleshoot access denied error messages' ('... because no permissions boundary allows the <action> action'), and the intersection rule is from 'Permissions boundaries for IAM entities', both read in this run. Not reproduced against a live AWS account; names and IDs are invented."
+            "True: adding a nullable column with no default only changes the catalog, so it runs in milliseconds once it starts. But ALTER TABLE ... ADD COLUMN needs an ACCESS EXCLUSIVE lock on orders first, which conflicts with every other lock mode, including the AccessShareLock a SELECT takes.",
+            "Lock requests queue. pid 8400 (the ALTER) waits for 8395 to finish; each API SELECT has blocked_by {8400}, not {8395}: it conflicts with the AccessExclusiveLock 8400 is waiting for, so it lines up behind it. Before 10:04:57 the same SELECTs ran fine next to the finance session.",
+            "No. The lock state is inside the running database; a failover drops every session (so this pile-up would clear as a side effect) but costs a minute or more of outage for every service, and the next migration run would queue again behind the next long transaction. Cancelling one statement does it with no outage.",
+            "[C] From 10:05:14 every GET /orders fails with QueryCanceled (statement timeout, 5 s). migrate-v42 (pid 8400) has been waiting 15 min on Lock/relation for an AccessExclusiveLock on orders, blocked by pid 8395. 8395 (finance-export) is 'idle in transaction', transaction age 2 h 41 min, and holds AccessShareLock. All waiting API sessions have blocked_by {8400}. PI top wait is Lock:Relation; CPU flat.",
+            "[I] The finance export left a transaction open, so the migration's ACCESS EXCLUSIVE request cannot be granted, and every later read of orders queues behind that waiting request until it hits the 5 s statement timeout. The migration itself is harmless once it runs; it had no lock_timeout.",
+            "[?] select pid, application_name, state, wait_event_type, wait_event, pg_blocking_pids(pid) from pg_stat_activity where datname = 'shop' and wait_event_type = 'Lock';  -> every waiting row shows blocked_by {8400}, and 8400 shows {8395}. (Reproduced on PostgreSQL 16.15: same rows, same blocked_by values.)",
+            "[Fix] select pg_cancel_backend(8400); cancels only the ALTER (the migration log gets 'ERROR: canceling statement due to user request'); the queued SELECTs are granted at once and the API recovers, while the finance export keeps running. Fully reversible: rerun the migration later with SET lock_timeout = '3s' (it then fails fast with 'ERROR: canceling statement due to lock timeout' instead of blocking) and retry, after the finance team commits or after you ask them before using pg_terminate_backend(8395). Verified on PostgreSQL 16.15: after the cancel a SELECT with a 5 s timeout returned at once.",
+            "Customer line: start every migration with SET lock_timeout = '3s' and retry on failure; and set idle_in_transaction_session_timeout for the reporting role so an export can't hold a transaction open for hours.",
+            "Evidence note: the pg_stat_activity, pg_locks and error lines were produced on a real PostgreSQL 16.15 test database with the same three sessions; pids, timestamps and ages changed to fit the story."
           ]
         }
       ]

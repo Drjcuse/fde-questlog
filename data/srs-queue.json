@@ -93,7 +93,7 @@
       "source": "intel",
       "created": "2026-12-01",
       "interval_days": 3,
-      "due_date": "2026-12-09",
+      "due_date": "2026-12-10",
       "q": "A table has a btree index on email. The app changes its query to WHERE lower(email) = lower($1). Why does EXPLAIN now show a Seq Scan, what one statement fixes it, and what does that fix cost?",
       "a": "An index on email only serves conditions on email itself; the planner can't use it for the expression lower(email). Fix: CREATE INDEX CONCURRENTLY ... ON accounts (lower(email)); the query must use the same expression. Cost: lower(email) is computed and stored on every insert and non-HOT update, so writes get slightly slower."
     },
@@ -103,7 +103,7 @@
       "source": "intel",
       "created": "2026-12-02",
       "interval_days": 3,
-      "due_date": "2026-12-09",
+      "due_date": "2026-12-10",
       "q": "Rootless Podman, host user UID 1500, /etc/subuid gives that user 231072:65536. The image runs as USER 1000. Which host UID does the container process run as, and what does --userns=keep-id:uid=1000,gid=1000 change?",
       "a": "Host UID 232071: container UID 0 is 1500, and container UIDs 1 to 65536 map to 231072 onwards, so 1000 maps to 231072 + 999. keep-id:uid=1000,gid=1000 maps host 1500 to container 1000, so the process acts as svc-agent on the host and can write directories that account owns."
     },
@@ -113,7 +113,7 @@
       "source": "intel",
       "created": "2026-12-03",
       "interval_days": 3,
-      "due_date": "2026-12-09",
+      "due_date": "2026-12-10",
       "q": "An app now publishes ToolCallErrors with dimensions Service=gw and Version=2.3. An alarm watches ToolCallErrors with only Service=gw. What does the alarm see, and why doesn't CloudWatch add up the per-version datapoints for it?",
       "a": "No data. Service=gw alone is a separate metric that nothing publishes any more. CloudWatch only returns statistics for dimension combinations you published and does not aggregate across dimensions for custom metrics."
     },
@@ -123,7 +123,7 @@
       "source": "intel",
       "created": "2026-12-04",
       "interval_days": 3,
-      "due_date": "2026-12-09",
+      "due_date": "2026-12-10",
       "q": "A default-format flow log on a server ENI shows ACCEPT for client:41822 -> server:8443 and REJECT for server:8443 -> client:41822 in the same window. Which layer dropped the traffic, why not the security group, and what would one single REJECT record have meant instead?",
       "a": "The subnet's network ACL dropped the response: NACLs are stateless, so the reply to port 41822 needs its own outbound rule. Not the security group, because security groups are stateful and allow responses to allowed traffic automatically. A single inbound REJECT means the request itself was denied (for example by the security group) and never reached the instance."
     },
@@ -133,7 +133,7 @@
       "source": "intel",
       "created": "2026-12-05",
       "interval_days": 3,
-      "due_date": "2026-12-09",
+      "due_date": "2026-12-10",
       "q": "A container with a 512 MiB memory limit dies with exit 137, yet ps showed its only process at 190 MB RSS. Which memory.stat key do you read first, why is that memory missing from ps, and which memory.events counter confirms the kill?",
       "a": "shmem (part of file): tmpfs and shm pages are charged to the cgroup that created them and stay charged until the files are deleted, and without swap they can't be reclaimed. Files written to tmpfs are not mapped by any process, so they appear in no RSS. memory.events oom_kill counts processes killed by the OOM killer."
     },
@@ -156,6 +156,16 @@
       "due_date": "2026-12-11",
       "q": "A role's identity policy allows dynamodb:* on *. Its permissions boundary allows dynamodb:Query only on table/orders. (a) Can the role Query the index table/orders/index/by-day? (b) The table's resource-based policy grants the role ARN Query on that index. Does that change (a)? (c) Would the boundary alone, with no identity policy, let the role Query table/orders?",
       "a": "(a) No: the index has its own ARN, the boundary does not allow it, and effective permissions are the intersection. (b) No: a resource-based grant to an IAM role ARN is still limited by an implicit deny in the boundary (a grant to the role session ARN would not be). (c) No: a boundary grants nothing on its own; it only caps what identity-based policies allow."
+    },
+    {
+      "id": "intel-2026-12-09",
+      "tree": "wargames",
+      "source": "intel",
+      "created": "2026-12-08",
+      "interval_days": 3,
+      "due_date": "2026-12-12",
+      "q": "Performance Insights on RDS for PostgreSQL shows Lock:Relation as the top wait while CPU is flat. What is every waiting session doing, which lock mode blocks all concurrent access, and which session setting makes a migration give up instead of joining the pile-up?",
+      "a": "Waiting to acquire a lock on a table or view that another transaction holds. ACCESS EXCLUSIVE (taken by DROP TABLE, TRUNCATE, VACUUM FULL, CLUSTER, a bare LOCK TABLE, and most ALTER TABLE forms). SET lock_timeout (or NOWAIT) at session level, so the statement fails with 'canceling statement due to lock timeout' instead of waiting."
     }
   ]
 }
