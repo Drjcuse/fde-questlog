@@ -1,30 +1,30 @@
 {
   "schema": 1,
-  "date": "2026-12-09",
-  "day": 13,
-  "phase": "blank",
+  "date": "2026-12-10",
+  "day": 14,
+  "phase": "boss",
   "headline": {
-    "quick": "5 quick AWS questions: RDS failover, read replicas and lock waits",
-    "dungeon": "Blank-file retry wrapper; a 1-column migration freezes orders; 10-q TD Resilient"
+    "quick": "Mid-boss warm-up: trace 5 retry-loop runs by hand, 2 traps",
+    "dungeon": "Mid-bosses: proxy re-signs TLS in a container; blank-file agent loop; 30-q TD"
   },
   "intel": {
-    "title": "Lock:Relation: one waiting DDL statement can stall every query on the table",
+    "title": "Rootless Podman hands your shell's proxy settings to every container",
     "bullets": [
-      "Lock:Relation means a query is waiting to acquire a lock on a table or view that another transaction currently holds.",
-      "ACCESS EXCLUSIVE can block all concurrent access. DROP TABLE, TRUNCATE, VACUUM FULL and CLUSTER take it implicitly, and it is the default mode of a LOCK TABLE with no mode named.",
-      "CREATE INDEX without CONCURRENTLY conflicts with INSERT, UPDATE and DELETE, which take ROW EXCLUSIVE locks.",
-      "A blocking transaction lets go only when it commits or rolls back, is cancelled, its session disconnects, or a timeout or deadlock check ends it.",
-      "Engineering insight: AWS recommends SET lock_timeout at session level (or NOWAIT) so a statement that cannot get its lock gives up, instead of a blocked session causing a pile-up of blocked sessions behind it. Put it at the top of every migration."
+      "By default Podman passes proxy environment variables into the container if they are set for the Podman process (the --http-proxy option).",
+      "The variables passed are http_proxy, https_proxy, ftp_proxy and no_proxy, plus their upper-case versions.",
+      "The default comes from the http_proxy setting in the [containers] table of containers.conf, and is true if unset. --http-proxy=false turns it off.",
+      "Proxy variables set for the container any other way (--env, or hard-coded in the image at build time) override the ones passed from the host.",
+      "Engineering insight: the same image digest can take a different network path on two hosts just because of who launched it. When a container misbehaves on one host only, run env | grep -i _proxy inside the container before you rebuild anything."
     ],
     "source": {
-      "title": "Amazon RDS User Guide: Lock:Relation wait event",
-      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/wait-event.lockrelation.html"
+      "title": "Podman documentation: podman-run, --http-proxy",
+      "url": "https://docs.podman.io/en/latest/markdown/podman-run.1.html"
     },
-    "why": "Tomorrow's war-game is a 'harmless' one-column migration that froze an orders table for 15 minutes; this wait event and lock_timeout are how you see it and stop it in one minute.",
+    "why": "Tomorrow's mid-boss war-game is an image that passes CI and fails TLS on one office host; this default is half of the reason.",
     "question": {
-      "id": "intel-2026-12-09",
-      "q": "Performance Insights on RDS for PostgreSQL shows Lock:Relation as the top wait while CPU is flat. What is every waiting session doing, which lock mode blocks all concurrent access, and which session setting makes a migration give up instead of joining the pile-up?",
-      "a": "Waiting to acquire a lock on a table or view that another transaction holds. ACCESS EXCLUSIVE (taken by DROP TABLE, TRUNCATE, VACUUM FULL, CLUSTER, a bare LOCK TABLE, and most ALTER TABLE forms). SET lock_timeout (or NOWAIT) at session level, so the statement fails with 'canceling statement due to lock timeout' instead of waiting."
+      "id": "intel-2026-12-10",
+      "q": "Same image digest: TLS works in CI but fails on an office host behind a TLS-inspecting proxy. The image sets no proxy. How did the container get one, which variables are passed, and which two ways stop or override it for one run?",
+      "a": "Podman passes the Podman process's proxy variables into the container by default (--http-proxy, default true from http_proxy in the [containers] table of containers.conf). Passed: http_proxy, https_proxy, ftp_proxy, no_proxy and their upper-case versions. Stop it with --http-proxy=false, or override it with --env (variables set any other way win)."
     }
   },
   "tiers": {
@@ -32,29 +32,27 @@
       "minutes": 15,
       "xp": 50,
       "tree_xp": {
-        "aws": 50
+        "python": 50
       },
       "quests": [
         {
-          "id": "d13-aws-micro",
-          "tree": "aws",
+          "id": "d14-py-micro",
+          "tree": "python",
           "minutes": 9,
-          "title": "Micro-drill: 5 questions on RDS failover, replicas and lock waits",
-          "brief": "Warm-up for tonight's war-game and the Resilient quiz. Answer all 5 on paper, one line each, before you open the key.",
+          "title": "Micro-drill: trace 5 runs of a retry loop by hand",
+          "brief": "Warm-up for tonight's Python mid-boss. Do not run it first. Write what each of the 5 print lines shows, then run it and compare.",
+          "code": "def delays(statuses, max_attempts=3, base=0.5):\n    slept = []\n    for attempt, status in enumerate(statuses, start=1):\n        if status == 200:\n            return slept, \"ok\"\n        if status != 429 and status < 500:\n            return slept, f\"raise {status}\"\n        if attempt == max_attempts:\n            return slept, \"gave up\"\n        slept.append(base * 2 ** (attempt - 1))\n    return slept, \"no more replies\"\n\nprint(1, delays([200]))\nprint(2, delays([503, 200]))\nprint(3, delays([429, 500, 502, 200]))\nprint(4, delays([500, 404, 200]))\nprint(5, delays([503, 503], max_attempts=5))\n",
           "tasks": [
-            "Q1. An RDS for PostgreSQL Multi-AZ DB instance deployment (one standby) is CPU-bound on reads. Can you point the reporting jobs at the standby? If not, name two ways to scale reads.",
-            "Q2. That instance fails over to the standby. What happens to the endpoint the app connects to, and what must the app do for the failover to be short?",
-            "Q3. A read replica shows ReplicaLag of 900 seconds. Is RDS for PostgreSQL replica replication synchronous or asynchronous, and what does a user reading from the replica see?",
-            "Q4. A Lambda function scales to 1,500 concurrent executions and each opens its own connection; the database hits max_connections. Which AWS service fixes this without rewriting the queries, and what does it also help with during a failover?",
-            "Q5. Performance Insights shows Lock:Relation as the top wait and CPU is flat. What is a session in that wait doing, and name two statements that take an ACCESS EXCLUSIVE lock."
+            "Without running it, write the 5 lines this script prints.",
+            "Save it as quick14.py, run python3 quick14.py and mark each of your lines right or wrong.",
+            "One line: line 3 was given four statuses. Why does it stop after three and sleep only twice?"
           ],
-          "done_condition": "You wrote one-line answers to all 5 before opening the key and at least 4 match it.",
+          "done_condition": "You wrote 5 predicted lines before running the script and at least 4 match its real output.",
           "answer_key": [
-            "Q1. No. In a Multi-AZ DB instance deployment the standby serves no traffic. Scale reads with read replicas, or use a Multi-AZ DB cluster deployment, whose two standbys are readable.",
-            "Q2. The endpoint name stays the same: RDS points its DNS record at the new primary. The app must drop broken connections and reconnect, and must not cache the old DNS answer for long (for example a JVM with an unbounded DNS cache).",
-            "Q3. Asynchronous. Reads from the replica can be about 15 minutes stale; writes made in that window are not there yet. Send read-after-write traffic to the primary.",
-            "Q4. RDS Proxy: it pools and shares database connections, so many Lambda executions use few database connections. During a failover it keeps client connections open and routes to the new primary, so the app does not wait on DNS.",
-            "Q5. It is waiting to acquire a lock on a table or view that another transaction holds (not using CPU). ACCESS EXCLUSIVE: DROP TABLE, TRUNCATE, VACUUM FULL, CLUSTER, LOCK TABLE with no mode, and most forms of ALTER TABLE."
+            "Real output (Python 3.13.18), exit code 0: 1 ([], 'ok') / 2 ([0.5], 'ok') / 3 ([0.5, 1.0], 'gave up') / 4 ([0.5], 'raise 404') / 5 ([0.5, 1.0], 'no more replies')",
+            "Line 3: max_attempts=3 counts the first call, so attempt 3 (502) is the last one and returns 'gave up' before it would sleep. No sleep after the last attempt, so two sleeps for three attempts; the fourth status (200) is never reached.",
+            "Line 4: the 500 is retried (one sleep of 0.5), then 404 is not 429 and not 500 or above, so it is raised at once, not retried.",
+            "Line 5: the trap. max_attempts=5, but the list ran out after two failures, so the loop ends and falls through to 'no more replies'. In tonight's checker that is the scripted model running out of replies: an IndexError means your loop called the model more times than the case expects."
           ]
         }
       ]
@@ -63,33 +61,34 @@
       "minutes": 45,
       "xp": 150,
       "tree_xp": {
-        "aws": 50,
-        "python": 100
+        "python": 50,
+        "wargames": 100
       },
       "quests": [
         {
-          "id": "d13-py-blank-retry",
-          "tree": "python",
+          "id": "d14-wg-boss",
+          "tree": "wargames",
           "minutes": 30,
-          "title": "Blank file: a model-call wrapper that retries only what it should",
-          "brief": "Blank-file day 3. The checker is given; wrapper13.py starts empty and you write all of it (about 20 to 40 lines). AI autocomplete off; docs for exceptions, getattr, time and random are allowed. The fake model is scripted and sleep is injected, so nothing waits and no network or API key is used.",
-          "code": "# check13.py - given. Your code goes in wrapper13.py next to this file.\nfrom wrapper13 import call_with_retry\n\nclass APIError(Exception):\n    def __init__(self, status, retry_after=None):\n        super().__init__(f\"HTTP {status}\")\n        self.status, self.retry_after = status, retry_after\n\ndef scripted(outcomes):\n    \"\"\"Fake model: each call returns or raises the next outcome.\"\"\"\n    calls = []\n    def call_model(messages):\n        calls.append(len(messages))\n        item = outcomes[len(calls) - 1]\n        if isinstance(item, BaseException):\n            raise item\n        return item\n\n    return call_model, calls\n\nMSGS = [{\"role\": \"user\", \"content\": \"Summarise ticket 4211.\"}]\nCASES = [\n    # name, outcomes, kwargs, rand, want (reply or exception class), want_calls, want_sleeps\n    (\"ok first try\", [\"done\"], {}, 1.0, \"done\", 1, []),\n    (\"503 then timeout then ok\", [APIError(503), TimeoutError(\"read\"), \"done\"], {}, 1.0, \"done\", 3, [0.5, 1.0]),\n    (\"429 honours retry_after\", [APIError(429, retry_after=2.5), \"done\"], {}, 1.0, \"done\", 2, [2.5]),\n    (\"400 is not retried\", [APIError(400), \"done\"], {}, 1.0, APIError, 1, []),\n    (\"bug is not retried\", [KeyError(\"choices\"), \"done\"], {}, 1.0, KeyError, 1, []),\n    (\"500 forever, 4 attempts\", [APIError(500)] * 5, {}, 1.0, APIError, 4, [0.5, 1.0, 2.0]),\n    (\"cap then jitter\", [APIError(502)] * 6, {\"max_attempts\": 5, \"base\": 1.0, \"cap\": 3.0}, 0.5,\n     APIError, 5, [0.5, 1.0, 1.5, 1.5]),\n]\n\npassed = 0\nfor name, outcomes, kwargs, r, want, want_calls, want_sleeps in CASES:\n    model, calls = scripted(outcomes)\n    sleeps = []\n    try:\n        got = call_with_retry(model, MSGS, sleep=sleeps.append, rand=lambda: r, **kwargs)\n    except Exception as exc:\n        got = exc\n    if isinstance(want, type):\n        ok_result = isinstance(got, want)\n    else:\n        ok_result = got == want\n    good = ok_result and len(calls) == want_calls and sleeps == want_sleeps\n    passed += good\n    print((\"PASS \" if good else \"FAIL \") + name, \"->\", repr(got), len(calls), sleeps)\nprint(f\"{passed}/{len(CASES)} checks passed\")\nraise SystemExit(0 if passed == len(CASES) else 1)\n",
+          "title": "Mid-boss war-game: the proxy re-signs TLS, curl trusts it, Python does not (timed, 30 minutes)",
+          "brief": "Week-two mid-boss: container plus TLS. Set a 30-minute timer before you read the evidence, no lookups until the brief is written. The customer is right that the proxy re-signs TLS and right that curl works. The trap is the fix they propose. Today's intel card covers one half; the other half is in the Dockerfile and one Python line. All three of today's mid-bosses done = title Systems Operator.",
+          "code": "# Customer: platform team, office jump host jump01 (RHEL 9, rootless Podman), account svc-agent.\n# Quote (Thu 10 Dec, 09:10 AWST): \"Agent 1.7 passes in CI and on my laptop at home, but on\n#   jump01 every call to the vendor API fails with CERTIFICATE_VERIFY_FAILED. Security says\n#   the office proxy re-signs TLS, so in 1.7 we baked their root CA into the image, and curl\n#   inside the container works now. Python still fails. Can we ship 1.7.1 with verify=False?\"\n\nsvc-agent@jump01$ podman --version\npodman version 5.4.0\n\nsvc-agent@jump01$ env | grep -i _proxy\nhttps_proxy=http://proxy.corp.example:3128\nno_proxy=localhost,127.0.0.1,.corp.example\n\nsvc-agent@jump01$ podman run --rm registry.example/agent:1.7 2>&1 | tail -1\nrequests.exceptions.SSLError: HTTPSConnectionPool(host='api.vendor.example', port=443): Max retries exceeded with url: /v1/health (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1035)')))\n\nsvc-agent@jump01$ podman run --rm --entrypoint sh registry.example/agent:1.7 -c \\\n    'env | grep -i _proxy; curl -sS -o /dev/null -w \"%{http_code}\\n\" https://api.vendor.example/v1/health'\nhttps_proxy=http://proxy.corp.example:3128\nno_proxy=localhost,127.0.0.1,.corp.example\n200\n\nsvc-agent@jump01$ podman run --rm --entrypoint python3 registry.example/agent:1.7 -c \\\n    'from requests.utils import DEFAULT_CA_BUNDLE_PATH; print(DEFAULT_CA_BUNDLE_PATH)'\n/usr/local/lib/python3.13/site-packages/certifi/cacert.pem\n\ndev$ sed -n '1,10p' Dockerfile          # agent repo, tag v1.7\nFROM python:3.13-slim\nRUN apt-get update && apt-get install -y --no-install-recommends curl \\\n    && rm -rf /var/lib/apt/lists/*\nCOPY corp-root.crt /usr/local/share/ca-certificates/corp-root.crt\nRUN update-ca-certificates\nCOPY requirements.txt /app/\nRUN pip install --no-cache-dir -r /app/requirements.txt\nCOPY agent/ /app/agent/\nUSER 1000\nENTRYPOINT [\"python3\", \"-m\", \"agent\"]\n\nci$ grep -E 'proxy|health' /var/log/ci/agent-1.7-smoke.log     # same image digest, 08:55\n2026-12-10T08:55:31+08:00 env: no *_proxy variables set\n2026-12-10T08:55:32+08:00 GET https://api.vendor.example/v1/health 200\n",
           "tasks": [
-            "Save the code as check13.py. Create an empty wrapper13.py next to it and run python3 check13.py; echo $?. Write down the error line and the exit code.",
-            "Write call_with_retry(call_model, messages, *, max_attempts=4, base=0.5, cap=8.0, sleep=time.sleep, rand=random.random). Return the first successful reply. max_attempts counts the first call.",
-            "Retry only TimeoutError, ConnectionError, or an exception whose status attribute is 429 or 500 and above. Re-raise everything else at once (a 400 or a bug in your own code).",
-            "Before retry n (n = 1 for the first retry) sleep retry_after if the exception has one that is not None, otherwise rand() * min(cap, base * 2 ** (n - 1)). Never sleep after the last attempt: re-raise the last exception.",
-            "Run until it prints 7 PASS lines and '7/7 checks passed', and echo $? prints 0.",
-            "One line: in 'cap then jitter', why must rand() multiply after the cap, not before it?"
+            "Start a 30-minute timer.",
+            "One line: the image sets no proxy. Why does the container use proxy.corp.example on jump01, and why does CI never see the proxy's certificate?",
+            "One line: curl and Python run in the same container against the same URL. Why does curl trust the re-signed certificate and requests does not?",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command with its expected result, [Fix] the minimal reversible remediation.",
+            "One line to the customer: why not verify=False?"
           ],
-          "done_condition": "python3 check13.py prints seven PASS lines and '7/7 checks passed', and echo $? prints 0.",
+          "done_condition": "Inside 30 minutes you wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command with an expected result, and [Fix] keeps certificate verification on.",
           "answer_key": [
-            "With an empty wrapper13.py (Python 3.13.18): exit code 1, last line ImportError: cannot import name 'call_with_retry' from 'wrapper13'.",
-            "Reference solution, 29 lines: is_retryable(exc) = isinstance(exc, (TimeoutError, ConnectionError)) or (isinstance(getattr(exc, 'status', None), int) and (status == 429 or status >= 500)). backoff_delay = exc.retry_after if it is not None, else rand() * min(cap, base * 2 ** (n - 1)). call_with_retry: for attempt in range(1, max_attempts + 1): try: return call_model(messages) / except Exception as exc: if not is_retryable(exc) or attempt == max_attempts: raise / sleep(backoff_delay(exc, attempt, base, cap, rand)).",
-            "Real output of that solution, exit code 0: PASS ok first try -> 'done' 1 [] / PASS 503 then timeout then ok -> 'done' 3 [0.5, 1.0] / PASS 429 honours retry_after -> 'done' 2 [2.5] / PASS 400 is not retried -> APIError('HTTP 400') 1 [] / PASS bug is not retried -> KeyError('choices') 1 [] / PASS 500 forever, 4 attempts -> APIError('HTTP 500') 4 [0.5, 1.0, 2.0] / PASS cap then jitter -> APIError('HTTP 502') 5 [0.5, 1.0, 1.5, 1.5] / 7/7 checks passed",
-            "Tested wrong versions, each exit code 1: a stub that just returns call_model(messages) gives 3/7; sleeping after the last attempt too gives 5/7 (the 500 case sleeps [0.5, 1.0, 2.0, 4.0]); retrying every exception gives 5/7 (the 400 and KeyError cases return 'done' after one retry); min(cap, rand() * base * 2 ** (n - 1)) gives 6/7 with sleeps [0.5, 1.0, 2.0, 3.0].",
-            "Jitter after the cap: once the exponential delay reaches the cap, rand() * cap still spreads clients between 0 and cap. Jitter before the cap lets every client that draws a large number hit exactly the cap, so a fleet that failed together retries together again.",
-            "Why the bug case matters: a KeyError from your own parsing is not a transient fault. Retrying it 4 times wastes tokens and hides the real traceback."
+            "Proxy: Podman passes the Podman process's proxy variables (http_proxy, https_proxy, ftp_proxy, no_proxy and upper-case versions) into every container by default (--http-proxy, default true). svc-agent's shell on jump01 has https_proxy set, so the container inherits it, goes through the TLS-inspecting proxy and gets a certificate issued by the corporate CA. The CI runner has no proxy variables, so it gets the vendor's public chain, which every bundle trusts.",
+            "Two trust stores in one image: update-ca-certificates added corp-root.crt to the Debian system bundle /etc/ssl/certs/ca-certificates.crt, which curl uses. requests verifies against certifi's own bundle (DEFAULT_CA_BUNDLE_PATH = .../certifi/cacert.pem), which does not read the system store, so the corporate CA is missing: 'unable to get local issuer certificate'.",
+            "[C] On jump01 the container has https_proxy=http://proxy.corp.example:3128 although the Dockerfile sets none. Inside the same container curl gets 200 from /v1/health and requests fails with CERTIFICATE_VERIFY_FAILED, unable to get local issuer certificate. requests' default CA bundle is certifi/cacert.pem. The Dockerfile adds corp-root.crt with update-ca-certificates. CI, same digest, no proxy variables: 200.",
+            "[I] Podman passed the host's https_proxy into the container; the office proxy re-signs the vendor's certificate with the corporate CA; that CA is in the system bundle (curl) but not in certifi's bundle (requests).",
+            "[?] podman run --rm -e REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt registry.example/agent:1.7 -> the health check returns 200 with no SSLError. It changes one variable (the bundle requests reads) and keeps the proxy and verification on.",
+            "[Fix] Ship 1.7.1 with ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt in the Dockerfile (or -e on the jump01 unit today). Reversible: remove the line. The Debian bundle still holds the public roots, so CI and direct connections keep working. --http-proxy=false is not the fix unless jump01 can reach the internet without the proxy; ask network security before trying it.",
+            "Customer line: verify=False makes requests accept any certificate and ignore hostname mismatches, so anyone between jump01 and the vendor can read and change the API traffic, and the setting would ship to every environment, CI included.",
+            "Evidence note: the SSLError line and the fix were reproduced on Python 3.13.18 with requests 2.34.2 against a test server signed by a private CA: certifi alone gave exactly this error, and REQUESTS_CA_BUNDLE pointing at certifi plus that CA returned 200. Hostnames and paths changed to fit the story. Sources: Podman podman-run --http-proxy docs; Requests Advanced Usage (SSL Cert Verification, CA Certificates)."
           ]
         }
       ]
@@ -99,50 +98,49 @@
       "xp": 325,
       "tree_xp": {
         "python": 115,
-        "aws": 105,
-        "wargames": 105
+        "aws": 110,
+        "wargames": 100
       },
       "quests": [
         {
-          "id": "d13-aws-resilient",
-          "tree": "aws",
-          "minutes": 20,
-          "title": "10 Tutorials Dojo questions: Design Resilient Architectures",
-          "brief": "Still no score in a check-in, so weak domains are not ranked yet. Resilient (26% of SAA-C03) was last drilled on Day 9, now the longest gap of the four domains. About 2 minutes per question, no lookups while answering.",
+          "id": "d14-py-boss",
+          "tree": "python",
+          "minutes": 35,
+          "title": "Mid-boss: multi-turn tool loop with retry and error handling, blank file (timed, 35 minutes)",
+          "brief": "Week-two mid-boss. check14.py is given; agent14.py starts empty and you write all of it (about 40 lines). This joins Days 11 to 13: tool failures go back to the model, transient model errors retry with backoff, and a turn cap stops a model that never answers. AI autocomplete off; docs for json, time and built-in exceptions allowed. The fake model is scripted and sleep is injected: no network, no API key, nothing waits.",
+          "code": "# check14.py - given. Your code goes in agent14.py next to this file.\nimport json\nfrom agent14 import run_agent\n\nclass APIError(Exception):\n    def __init__(self, status):\n        super().__init__(f\"HTTP {status}\")\n        self.status = status\n\nORDERS = {\"A-100\": {\"status\": \"shipped\", \"total_cents\": 4200}}\n\ndef lookup_order(order_id):\n    return ORDERS[order_id]                     # KeyError for an unknown id\n\ndef refund(order_id, cents):\n    if cents > ORDERS[order_id][\"total_cents\"]:\n        raise ValueError(\"refund exceeds order total\")\n    return {\"refunded\": cents}\n\nTOOLS = {\"lookup_order\": lookup_order, \"refund\": refund}\n\ndef tool(name, args):\n    return {\"tool\": name, \"args\": args}         # args is the raw JSON text the model wrote\n\ndef final(text):\n    return {\"final\": text}\n\ndef scripted(replies):\n    \"\"\"Fake model: no API key, no network. Each call returns or raises the next reply.\"\"\"\n    seen = []\n    def call_model(messages):\n        seen.append([dict(m) for m in messages])\n        item = replies[len(seen) - 1]\n        if isinstance(item, BaseException):\n            raise item\n        return item\n    return call_model, seen\n\ndef tool_outcomes(messages):\n    \"\"\"The tool results the model saw, in order. 'bad json: <any detail>' counts as a match.\"\"\"\n    out = []\n    for m in messages:\n        if m[\"role\"] == \"tool\":\n            outcome = json.loads(m[\"content\"])\n            if str(outcome.get(\"error\", \"\")).startswith(\"bad json: \"):\n                outcome = {\"error\": \"bad json: ...\"}\n            out.append(outcome)\n    return out\n\nOK = {\"result\": {\"status\": \"shipped\", \"total_cents\": 4200}}\nLOOKUP = tool(\"lookup_order\", '{\"order_id\": \"A-100\"}')\nCASES = [\n    # name, replies, kwargs, want (text or exception class), want_calls, want_sleeps, want_outcomes\n    (\"tool then final\", [LOOKUP, final(\"A-100 shipped\")], {}, \"A-100 shipped\", 2, [], [OK]),\n    (\"bad json goes back to the model\", [tool(\"lookup_order\", \"{'order_id': 'A-100'}\"), LOOKUP, final(\"shipped\")],\n     {}, \"shipped\", 3, [], [{\"error\": \"bad json: ...\"}, OK]),\n    (\"tool failures go back to the model\",\n     [tool(\"lookup_order\", '{\"order_id\": \"A-999\"}'), tool(\"refund\", '{\"order_id\": \"A-100\", \"cents\": 9000}'),\n      tool(\"refund\", '{\"order_id\": \"A-100\"}'), tool(\"cancel\", \"{}\"), tool(\"refund\", \"[1]\"), final(\"gave up\")],\n     {}, \"gave up\", 6, [],\n     [{\"error\": \"KeyError: 'A-999'\"}, {\"error\": \"ValueError: refund exceeds order total\"},\n      {\"error\": \"TypeError: refund() missing 1 required positional argument: 'cents'\"},\n      {\"error\": \"unknown tool: cancel\"}, {\"error\": \"arguments must be a JSON object\"}]),\n    (\"503 then timeout are retried\", [APIError(503), TimeoutError(\"read\"), LOOKUP, final(\"ok\")],\n     {}, \"ok\", 4, [0.5, 1.0], [OK]),\n    (\"retry budget resets each turn\", [APIError(502), LOOKUP, APIError(429), final(\"ok\")],\n     {}, \"ok\", 4, [0.5, 0.5], [OK]),\n    (\"model down: stop, do not crash\", [APIError(503)] * 3, {}, \"stopped: model unavailable\", 3, [0.5, 1.0], []),\n    (\"400 is raised, not retried\", [APIError(400), final(\"never\")], {}, APIError, 1, [], []),\n    (\"turn cap\", [LOOKUP] * 10, {\"max_turns\": 3}, \"stopped: turn cap\", 3, [], [OK, OK]),\n    (\"reply with neither key\", [{\"text\": \"hmm\"}], {}, \"stopped: malformed reply\", 1, [], []),\n]\n\npassed = 0\nfor name, replies, kwargs, want, want_calls, want_sleeps, want_outcomes in CASES:\n    model, seen = scripted(replies)\n    sleeps = []\n    try:\n        got = run_agent(\"Where is order A-100?\", model, TOOLS, sleep=sleeps.append, **kwargs)\n    except Exception as exc:\n        got = exc\n    ok_result = isinstance(got, want) if isinstance(want, type) else got == want\n    last = seen[-1] if seen else []\n    roles = [m[\"role\"] for m in last]\n    good = (ok_result and len(seen) == want_calls and sleeps == want_sleeps\n            and tool_outcomes(last) == want_outcomes\n            and roles == [\"user\"] + [\"assistant\", \"tool\"] * len(want_outcomes))\n    passed += good\n    print((\"PASS \" if good else \"FAIL \") + name, \"->\", repr(got), len(seen), sleeps)\nprint(f\"{passed}/{len(CASES)} checks passed\")\nraise SystemExit(0 if passed == len(CASES) else 1)\n",
           "tasks": [
-            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for Design Resilient Architectures and answer 10 questions, no lookups.",
-            "For each miss, write one line: why the distractor looked right to you.",
-            "For each miss, write one trade-off line in the form 'Pick X over Y when ...'.",
-            "Type your score (x/10) and the missed topics into the check-in's TD fields."
+            "Set a 35-minute timer. Save the code as check14.py, create an empty agent14.py next to it, run python3 check14.py; echo $? and write down the error line and exit code.",
+            "Write run_agent(task, call_model, tools, *, max_turns=6, max_attempts=3, sleep=time.sleep) and return a string. Start with messages = [{\"role\": \"user\", \"content\": task}]; each turn calls the model once (plus retries).",
+            "Model call: retry only TimeoutError, ConnectionError, or an exception whose status is 429 or 500 and above. Sleep 0.5 * 2 ** (n - 1) before retry n. max_attempts counts the first call and resets every turn. If the last attempt fails, return 'stopped: model unavailable'. Raise any other exception at once.",
+            "Reply {\"final\": text}: return text. Reply {\"tool\": name, \"args\": raw_json_text}: append {\"role\": \"assistant\", \"content\": reply}, then {\"role\": \"tool\", \"content\": json.dumps(outcome)}, and start the next turn. A reply with neither key: return 'stopped: malformed reply'. After max_turns replies with no final: return 'stopped: turn cap'.",
+            "outcome never raises: unknown tool -> {\"error\": \"unknown tool: <name>\"}; args not valid JSON -> {\"error\": \"bad json: <exception text>\"}; valid JSON but not an object -> {\"error\": \"arguments must be a JSON object\"}; the tool raises any Exception -> {\"error\": \"<ClassName>: <text>\"}; success -> {\"result\": <return value>}.",
+            "Run until it prints 9 PASS lines and '9/9 checks passed', and echo $? prints 0. Write down the minutes you took.",
+            "One line: why is the retry budget per turn and not per run?"
           ],
-          "done_condition": "The check-in has a score out of 10, and every miss has a 'why the distractor looked right' line and a 'Pick X over Y when' line."
+          "done_condition": "Inside 35 minutes, from an empty agent14.py, python3 check14.py prints nine PASS lines and '9/9 checks passed', and echo $? prints 0.",
+          "answer_key": [
+            "With an empty agent14.py (Python 3.13.18): exit code 1, last line ImportError: cannot import name 'run_agent' from 'agent14'.",
+            "Reference solution, 46 lines with blank lines: is_transient(exc) = isinstance(exc, (TimeoutError, ConnectionError)) or (isinstance(getattr(exc, 'status', None), int) and (status == 429 or status >= 500)). run_tool(tools, name, raw_args): unknown name -> error; json.loads in try/except json.JSONDecodeError -> 'bad json: {exc}'; not isinstance(args, dict) -> error; try: return {'result': tools[name](**args)} except Exception as exc: return {'error': f'{type(exc).__name__}: {exc}'}. run_agent: for _turn in range(max_turns): for attempt in range(1, max_attempts + 1): try: reply = call_model(messages); break / except Exception as exc: if not is_transient(exc): raise; if attempt == max_attempts: return 'stopped: model unavailable'; sleep(0.5 * 2 ** (attempt - 1)). Then: 'final' in reply -> return it; 'tool' not in reply -> 'stopped: malformed reply'; else run_tool, append assistant and tool messages. After the loop: return 'stopped: turn cap'.",
+            "Real output of that solution, exit code 0: PASS tool then final -> 'A-100 shipped' 2 [] / PASS bad json goes back to the model -> 'shipped' 3 [] / PASS tool failures go back to the model -> 'gave up' 6 [] / PASS 503 then timeout are retried -> 'ok' 4 [0.5, 1.0] / PASS retry budget resets each turn -> 'ok' 4 [0.5, 0.5] / PASS model down: stop, do not crash -> 'stopped: model unavailable' 3 [0.5, 1.0] / PASS 400 is raised, not retried -> APIError('HTTP 400') 1 [] / PASS turn cap -> 'stopped: turn cap' 3 [] / PASS reply with neither key -> 'stopped: malformed reply' 1 [] / 9/9 checks passed",
+            "Tested wrong versions, each exit code 1: retrying every exception gives 8/9 (the 400 case returns 'never' after one sleep of 0.5); no try/except around the tool call gives 8/9 (KeyError('A-999') escapes after 1 call); one attempt counter shared by all turns gives 8/9 ('retry budget resets each turn' returns 'stopped: model unavailable' with sleeps [0.5]); forgetting the assistant message gives 3/9 (the role order check fails).",
+            "The TypeError text the checker expects is Python's own: refund() missing 1 required positional argument: 'cents'.",
+            "Per turn: each turn is a new request, and a blip on turn 4 should not be charged against failures on turn 1. A per-run budget makes long, healthy conversations die on the first late hiccup. The turn cap is what bounds total cost, not the retry budget."
+          ]
         },
         {
-          "id": "d13-wg-migration-lock",
-          "tree": "wargames",
-          "minutes": 25,
-          "title": "War-game: a one-column migration froze the orders table and CPU says nothing is wrong",
-          "brief": "An RDS for PostgreSQL lock pile-up. The customer is right about one fact and wrong about what it means, and is about to do something that will not help. Read every column, especially blocked_by and xact_age.",
-          "code": "# Customer: platform team, orders service on RDS for PostgreSQL 16 (ap-southeast-2).\n# Quote (Wed 9 Dec, 10:20 AWST): \"Since about 10:05 every order lookup times out. CPU is at\n#   9%, there are no slow queries in the log, and the only change today was the release\n#   at 10:04, which just adds one nullable column. Adding a nullable column is instant in\n#   Postgres, so it can't be the migration. Should we fail over to the standby?\"\n# The orders-api runs every query with statement_timeout = 5s.\n\napi$ grep -E 'GET /orders' /var/log/orders-api/app.log | sed -n '1p;2p;$p'\n2026-12-09T10:04:51+08:00 INFO  GET /orders/42098 200 latency_ms=4\n2026-12-09T10:05:14+08:00 ERROR GET /orders/42111 500 psycopg.errors.QueryCanceled: canceling statement due to statement timeout\n2026-12-09T10:19:58+08:00 ERROR GET /orders/42139 500 psycopg.errors.QueryCanceled: canceling statement due to statement timeout\n\ndeploy$ tail -3 /var/log/deploy/migrate-v42.log\n2026-12-09T10:04:57+08:00 running 0042_add_refund_reason.sql\n2026-12-09T10:04:57+08:00 SQL: alter table orders add column refund_reason text;\n2026-12-09T10:04:57+08:00 waiting for statement to finish...\n\n# Performance Insights, database load by wait event, 10:05-10:20: top wait Lock:Relation; CPU flat.\n\ndba=> select pid, usename, application_name, state, wait_event_type, wait_event,\n             pg_blocking_pids(pid) as blocked_by,\n             date_trunc('second', now() - xact_start) as xact_age, left(query, 60) as query\n      from pg_stat_activity where datname = 'shop' and pid <> pg_backend_pid() order by xact_start;\n pid  |  usename  | application_name |        state        | wait_event_type | wait_event | blocked_by | xact_age |                            query\n------+-----------+------------------+---------------------+-----------------+------------+------------+----------+--------------------------------------------------------------\n 8395 | reporting | finance-export   | idle in transaction | Client          | ClientRead | {}         | 02:41:07 | select count(*) from orders where created_at > now() - inter\n 8400 | migrator  | migrate-v42      | active              | Lock            | relation   | {8395}     | 00:15:23 | alter table orders add column refund_reason text;\n 8408 | app       | orders-api       | active              | Lock            | relation   | {8400}     | 00:00:03 | select id, status, total_cents from orders where id = 42141;\n 8409 | app       | orders-api       | active              | Lock            | relation   | {8400}     | 00:00:02 | select id, status, total_cents from orders where id = 42142;\n 8410 | app       | orders-api       | active              | Lock            | relation   | {8400}     | 00:00:01 | select id, status, total_cents from orders where id = 42143;\n(5 rows)\n\ndba=> select l.pid, a.application_name, l.mode, l.granted\n      from pg_locks l join pg_stat_activity a using (pid)\n      where l.relation = 'orders'::regclass order by l.granted desc, a.xact_start;\n pid  | application_name |        mode         | granted\n------+------------------+---------------------+---------\n 8395 | finance-export   | AccessShareLock     | t\n 8400 | migrate-v42      | AccessExclusiveLock | f\n 8408 | orders-api       | AccessShareLock     | f\n 8409 | orders-api       | AccessShareLock     | f\n 8410 | orders-api       | AccessShareLock     | f\n(5 rows)\n",
+          "id": "d14-aws-boss",
+          "tree": "aws",
+          "minutes": 40,
+          "title": "Mid-boss: 30 Tutorials Dojo questions across all four domains (timed, 40 minutes)",
+          "brief": "Week-two mid-boss. No check-in has carried a TD score yet, so the plan still cannot rank your weak domains. A 30-question mixed set across all four SAA-C03 domains fixes that: your per-domain misses choose the domains for Days 15 to 17. About 80 seconds per question, no lookups.",
           "tasks": [
-            "One line: the customer says adding a nullable column is instant. What part of that is true, and what does the ALTER need before it can run at all?",
-            "One line: the finance-export session holds only an AccessShareLock, which never conflicts with the API's AccessShareLock. So why are the API SELECTs waiting? Use the blocked_by column.",
-            "One line: would failing over to the standby fix this? Say why or why not.",
-            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command with its expected result, [Fix] the minimal reversible remediation.",
-            "One line to the customer: what one line at the top of every migration stops a repeat?"
+            "In your Tutorials Dojo SAA-C03 portal, open a 30-question set that covers all four domains (a mixed review or section-based set; two domain quizzes that add up to 30 also work). Answer all 30 in 40 minutes, no lookups.",
+            "Count your misses per domain: Secure, Resilient, High-Performing, Cost-Optimized.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "Type your score (x/30) into the check-in's TD score field and the missed topics, each prefixed with its domain (for example 'Resilient: Aurora failover'), into the TD missed field."
           ],
-          "done_condition": "You wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command with an expected result, and [Fix] unblocks the API without killing the finance session first.",
-          "answer_key": [
-            "True: adding a nullable column with no default only changes the catalog, so it runs in milliseconds once it starts. But ALTER TABLE ... ADD COLUMN needs an ACCESS EXCLUSIVE lock on orders first, which conflicts with every other lock mode, including the AccessShareLock a SELECT takes.",
-            "Lock requests queue. pid 8400 (the ALTER) waits for 8395 to finish; each API SELECT has blocked_by {8400}, not {8395}: it conflicts with the AccessExclusiveLock 8400 is waiting for, so it lines up behind it. Before 10:04:57 the same SELECTs ran fine next to the finance session.",
-            "No. The lock state is inside the running database; a failover drops every session (so this pile-up would clear as a side effect) but costs a minute or more of outage for every service, and the next migration run would queue again behind the next long transaction. Cancelling one statement does it with no outage.",
-            "[C] From 10:05:14 every GET /orders fails with QueryCanceled (statement timeout, 5 s). migrate-v42 (pid 8400) has been waiting 15 min on Lock/relation for an AccessExclusiveLock on orders, blocked by pid 8395. 8395 (finance-export) is 'idle in transaction', transaction age 2 h 41 min, and holds AccessShareLock. All waiting API sessions have blocked_by {8400}. PI top wait is Lock:Relation; CPU flat.",
-            "[I] The finance export left a transaction open, so the migration's ACCESS EXCLUSIVE request cannot be granted, and every later read of orders queues behind that waiting request until it hits the 5 s statement timeout. The migration itself is harmless once it runs; it had no lock_timeout.",
-            "[?] select pid, application_name, state, wait_event_type, wait_event, pg_blocking_pids(pid) from pg_stat_activity where datname = 'shop' and wait_event_type = 'Lock';  -> every waiting row shows blocked_by {8400}, and 8400 shows {8395}. (Reproduced on PostgreSQL 16.15: same rows, same blocked_by values.)",
-            "[Fix] select pg_cancel_backend(8400); cancels only the ALTER (the migration log gets 'ERROR: canceling statement due to user request'); the queued SELECTs are granted at once and the API recovers, while the finance export keeps running. Fully reversible: rerun the migration later with SET lock_timeout = '3s' (it then fails fast with 'ERROR: canceling statement due to lock timeout' instead of blocking) and retry, after the finance team commits or after you ask them before using pg_terminate_backend(8395). Verified on PostgreSQL 16.15: after the cancel a SELECT with a 5 s timeout returned at once.",
-            "Customer line: start every migration with SET lock_timeout = '3s' and retry on failure; and set idle_in_transaction_session_timeout for the reporting role so an export can't hold a transaction open for hours.",
-            "Evidence note: the pg_stat_activity, pg_locks and error lines were produced on a real PostgreSQL 16.15 test database with the same three sessions; pids, timestamps and ages changed to fit the story."
-          ]
+          "done_condition": "The check-in has a score out of 30, every missed topic is tagged with its domain, and every miss has one written line."
         }
       ]
     }

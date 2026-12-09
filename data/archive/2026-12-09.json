@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "date": "2026-12-09",
+  "day": 13,
+  "phase": "blank",
+  "headline": {
+    "quick": "5 quick AWS questions: RDS failover, read replicas and lock waits",
+    "dungeon": "Blank-file retry wrapper; a 1-column migration freezes orders; 10-q TD Resilient"
+  },
+  "intel": {
+    "title": "Lock:Relation: one waiting DDL statement can stall every query on the table",
+    "bullets": [
+      "Lock:Relation means a query is waiting to acquire a lock on a table or view that another transaction currently holds.",
+      "ACCESS EXCLUSIVE can block all concurrent access. DROP TABLE, TRUNCATE, VACUUM FULL and CLUSTER take it implicitly, and it is the default mode of a LOCK TABLE with no mode named.",
+      "CREATE INDEX without CONCURRENTLY conflicts with INSERT, UPDATE and DELETE, which take ROW EXCLUSIVE locks.",
+      "A blocking transaction lets go only when it commits or rolls back, is cancelled, its session disconnects, or a timeout or deadlock check ends it.",
+      "Engineering insight: AWS recommends SET lock_timeout at session level (or NOWAIT) so a statement that cannot get its lock gives up, instead of a blocked session causing a pile-up of blocked sessions behind it. Put it at the top of every migration."
+    ],
+    "source": {
+      "title": "Amazon RDS User Guide: Lock:Relation wait event",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/wait-event.lockrelation.html"
+    },
+    "why": "Tomorrow's war-game is a 'harmless' one-column migration that froze an orders table for 15 minutes; this wait event and lock_timeout are how you see it and stop it in one minute.",
+    "question": {
+      "id": "intel-2026-12-09",
+      "q": "Performance Insights on RDS for PostgreSQL shows Lock:Relation as the top wait while CPU is flat. What is every waiting session doing, which lock mode blocks all concurrent access, and which session setting makes a migration give up instead of joining the pile-up?",
+      "a": "Waiting to acquire a lock on a table or view that another transaction holds. ACCESS EXCLUSIVE (taken by DROP TABLE, TRUNCATE, VACUUM FULL, CLUSTER, a bare LOCK TABLE, and most ALTER TABLE forms). SET lock_timeout (or NOWAIT) at session level, so the statement fails with 'canceling statement due to lock timeout' instead of waiting."
+    }
+  },
+  "tiers": {
+    "quick": {
+      "minutes": 15,
+      "xp": 50,
+      "tree_xp": {
+        "aws": 50
+      },
+      "quests": [
+        {
+          "id": "d13-aws-micro",
+          "tree": "aws",
+          "minutes": 9,
+          "title": "Micro-drill: 5 questions on RDS failover, replicas and lock waits",
+          "brief": "Warm-up for tonight's war-game and the Resilient quiz. Answer all 5 on paper, one line each, before you open the key.",
+          "tasks": [
+            "Q1. An RDS for PostgreSQL Multi-AZ DB instance deployment (one standby) is CPU-bound on reads. Can you point the reporting jobs at the standby? If not, name two ways to scale reads.",
+            "Q2. That instance fails over to the standby. What happens to the endpoint the app connects to, and what must the app do for the failover to be short?",
+            "Q3. A read replica shows ReplicaLag of 900 seconds. Is RDS for PostgreSQL replica replication synchronous or asynchronous, and what does a user reading from the replica see?",
+            "Q4. A Lambda function scales to 1,500 concurrent executions and each opens its own connection; the database hits max_connections. Which AWS service fixes this without rewriting the queries, and what does it also help with during a failover?",
+            "Q5. Performance Insights shows Lock:Relation as the top wait and CPU is flat. What is a session in that wait doing, and name two statements that take an ACCESS EXCLUSIVE lock."
+          ],
+          "done_condition": "You wrote one-line answers to all 5 before opening the key and at least 4 match it.",
+          "answer_key": [
+            "Q1. No. In a Multi-AZ DB instance deployment the standby serves no traffic. Scale reads with read replicas, or use a Multi-AZ DB cluster deployment, whose two standbys are readable.",
+            "Q2. The endpoint name stays the same: RDS points its DNS record at the new primary. The app must drop broken connections and reconnect, and must not cache the old DNS answer for long (for example a JVM with an unbounded DNS cache).",
+            "Q3. Asynchronous. Reads from the replica can be about 15 minutes stale; writes made in that window are not there yet. Send read-after-write traffic to the primary.",
+            "Q4. RDS Proxy: it pools and shares database connections, so many Lambda executions use few database connections. During a failover it keeps client connections open and routes to the new primary, so the app does not wait on DNS.",
+            "Q5. It is waiting to acquire a lock on a table or view that another transaction holds (not using CPU). ACCESS EXCLUSIVE: DROP TABLE, TRUNCATE, VACUUM FULL, CLUSTER, LOCK TABLE with no mode, and most forms of ALTER TABLE."
+          ]
+        }
+      ]
+    },
+    "standard": {
+      "minutes": 45,
+      "xp": 150,
+      "tree_xp": {
+        "aws": 50,
+        "python": 100
+      },
+      "quests": [
+        {
+          "id": "d13-py-blank-retry",
+          "tree": "python",
+          "minutes": 30,
+          "title": "Blank file: a model-call wrapper that retries only what it should",
+          "brief": "Blank-file day 3. The checker is given; wrapper13.py starts empty and you write all of it (about 20 to 40 lines). AI autocomplete off; docs for exceptions, getattr, time and random are allowed. The fake model is scripted and sleep is injected, so nothing waits and no network or API key is used.",
+          "code": "# check13.py - given. Your code goes in wrapper13.py next to this file.\nfrom wrapper13 import call_with_retry\n\nclass APIError(Exception):\n    def __init__(self, status, retry_after=None):\n        super().__init__(f\"HTTP {status}\")\n        self.status, self.retry_after = status, retry_after\n\ndef scripted(outcomes):\n    \"\"\"Fake model: each call returns or raises the next outcome.\"\"\"\n    calls = []\n    def call_model(messages):\n        calls.append(len(messages))\n        item = outcomes[len(calls) - 1]\n        if isinstance(item, BaseException):\n            raise item\n        return item\n\n    return call_model, calls\n\nMSGS = [{\"role\": \"user\", \"content\": \"Summarise ticket 4211.\"}]\nCASES = [\n    # name, outcomes, kwargs, rand, want (reply or exception class), want_calls, want_sleeps\n    (\"ok first try\", [\"done\"], {}, 1.0, \"done\", 1, []),\n    (\"503 then timeout then ok\", [APIError(503), TimeoutError(\"read\"), \"done\"], {}, 1.0, \"done\", 3, [0.5, 1.0]),\n    (\"429 honours retry_after\", [APIError(429, retry_after=2.5), \"done\"], {}, 1.0, \"done\", 2, [2.5]),\n    (\"400 is not retried\", [APIError(400), \"done\"], {}, 1.0, APIError, 1, []),\n    (\"bug is not retried\", [KeyError(\"choices\"), \"done\"], {}, 1.0, KeyError, 1, []),\n    (\"500 forever, 4 attempts\", [APIError(500)] * 5, {}, 1.0, APIError, 4, [0.5, 1.0, 2.0]),\n    (\"cap then jitter\", [APIError(502)] * 6, {\"max_attempts\": 5, \"base\": 1.0, \"cap\": 3.0}, 0.5,\n     APIError, 5, [0.5, 1.0, 1.5, 1.5]),\n]\n\npassed = 0\nfor name, outcomes, kwargs, r, want, want_calls, want_sleeps in CASES:\n    model, calls = scripted(outcomes)\n    sleeps = []\n    try:\n        got = call_with_retry(model, MSGS, sleep=sleeps.append, rand=lambda: r, **kwargs)\n    except Exception as exc:\n        got = exc\n    if isinstance(want, type):\n        ok_result = isinstance(got, want)\n    else:\n        ok_result = got == want\n    good = ok_result and len(calls) == want_calls and sleeps == want_sleeps\n    passed += good\n    print((\"PASS \" if good else \"FAIL \") + name, \"->\", repr(got), len(calls), sleeps)\nprint(f\"{passed}/{len(CASES)} checks passed\")\nraise SystemExit(0 if passed == len(CASES) else 1)\n",
+          "tasks": [
+            "Save the code as check13.py. Create an empty wrapper13.py next to it and run python3 check13.py; echo $?. Write down the error line and the exit code.",
+            "Write call_with_retry(call_model, messages, *, max_attempts=4, base=0.5, cap=8.0, sleep=time.sleep, rand=random.random). Return the first successful reply. max_attempts counts the first call.",
+            "Retry only TimeoutError, ConnectionError, or an exception whose status attribute is 429 or 500 and above. Re-raise everything else at once (a 400 or a bug in your own code).",
+            "Before retry n (n = 1 for the first retry) sleep retry_after if the exception has one that is not None, otherwise rand() * min(cap, base * 2 ** (n - 1)). Never sleep after the last attempt: re-raise the last exception.",
+            "Run until it prints 7 PASS lines and '7/7 checks passed', and echo $? prints 0.",
+            "One line: in 'cap then jitter', why must rand() multiply after the cap, not before it?"
+          ],
+          "done_condition": "python3 check13.py prints seven PASS lines and '7/7 checks passed', and echo $? prints 0.",
+          "answer_key": [
+            "With an empty wrapper13.py (Python 3.13.18): exit code 1, last line ImportError: cannot import name 'call_with_retry' from 'wrapper13'.",
+            "Reference solution, 29 lines: is_retryable(exc) = isinstance(exc, (TimeoutError, ConnectionError)) or (isinstance(getattr(exc, 'status', None), int) and (status == 429 or status >= 500)). backoff_delay = exc.retry_after if it is not None, else rand() * min(cap, base * 2 ** (n - 1)). call_with_retry: for attempt in range(1, max_attempts + 1): try: return call_model(messages) / except Exception as exc: if not is_retryable(exc) or attempt == max_attempts: raise / sleep(backoff_delay(exc, attempt, base, cap, rand)).",
+            "Real output of that solution, exit code 0: PASS ok first try -> 'done' 1 [] / PASS 503 then timeout then ok -> 'done' 3 [0.5, 1.0] / PASS 429 honours retry_after -> 'done' 2 [2.5] / PASS 400 is not retried -> APIError('HTTP 400') 1 [] / PASS bug is not retried -> KeyError('choices') 1 [] / PASS 500 forever, 4 attempts -> APIError('HTTP 500') 4 [0.5, 1.0, 2.0] / PASS cap then jitter -> APIError('HTTP 502') 5 [0.5, 1.0, 1.5, 1.5] / 7/7 checks passed",
+            "Tested wrong versions, each exit code 1: a stub that just returns call_model(messages) gives 3/7; sleeping after the last attempt too gives 5/7 (the 500 case sleeps [0.5, 1.0, 2.0, 4.0]); retrying every exception gives 5/7 (the 400 and KeyError cases return 'done' after one retry); min(cap, rand() * base * 2 ** (n - 1)) gives 6/7 with sleeps [0.5, 1.0, 2.0, 3.0].",
+            "Jitter after the cap: once the exponential delay reaches the cap, rand() * cap still spreads clients between 0 and cap. Jitter before the cap lets every client that draws a large number hit exactly the cap, so a fleet that failed together retries together again.",
+            "Why the bug case matters: a KeyError from your own parsing is not a transient fault. Retrying it 4 times wastes tokens and hides the real traceback."
+          ]
+        }
+      ]
+    },
+    "double": {
+      "minutes": 90,
+      "xp": 325,
+      "tree_xp": {
+        "python": 115,
+        "aws": 105,
+        "wargames": 105
+      },
+      "quests": [
+        {
+          "id": "d13-aws-resilient",
+          "tree": "aws",
+          "minutes": 20,
+          "title": "10 Tutorials Dojo questions: Design Resilient Architectures",
+          "brief": "Still no score in a check-in, so weak domains are not ranked yet. Resilient (26% of SAA-C03) was last drilled on Day 9, now the longest gap of the four domains. About 2 minutes per question, no lookups while answering.",
+          "tasks": [
+            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for Design Resilient Architectures and answer 10 questions, no lookups.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "For each miss, write one trade-off line in the form 'Pick X over Y when ...'.",
+            "Type your score (x/10) and the missed topics into the check-in's TD fields."
+          ],
+          "done_condition": "The check-in has a score out of 10, and every miss has a 'why the distractor looked right' line and a 'Pick X over Y when' line."
+        },
+        {
+          "id": "d13-wg-migration-lock",
+          "tree": "wargames",
+          "minutes": 25,
+          "title": "War-game: a one-column migration froze the orders table and CPU says nothing is wrong",
+          "brief": "An RDS for PostgreSQL lock pile-up. The customer is right about one fact and wrong about what it means, and is about to do something that will not help. Read every column, especially blocked_by and xact_age.",
+          "code": "# Customer: platform team, orders service on RDS for PostgreSQL 16 (ap-southeast-2).\n# Quote (Wed 9 Dec, 10:20 AWST): \"Since about 10:05 every order lookup times out. CPU is at\n#   9%, there are no slow queries in the log, and the only change today was the release\n#   at 10:04, which just adds one nullable column. Adding a nullable column is instant in\n#   Postgres, so it can't be the migration. Should we fail over to the standby?\"\n# The orders-api runs every query with statement_timeout = 5s.\n\napi$ grep -E 'GET /orders' /var/log/orders-api/app.log | sed -n '1p;2p;$p'\n2026-12-09T10:04:51+08:00 INFO  GET /orders/42098 200 latency_ms=4\n2026-12-09T10:05:14+08:00 ERROR GET /orders/42111 500 psycopg.errors.QueryCanceled: canceling statement due to statement timeout\n2026-12-09T10:19:58+08:00 ERROR GET /orders/42139 500 psycopg.errors.QueryCanceled: canceling statement due to statement timeout\n\ndeploy$ tail -3 /var/log/deploy/migrate-v42.log\n2026-12-09T10:04:57+08:00 running 0042_add_refund_reason.sql\n2026-12-09T10:04:57+08:00 SQL: alter table orders add column refund_reason text;\n2026-12-09T10:04:57+08:00 waiting for statement to finish...\n\n# Performance Insights, database load by wait event, 10:05-10:20: top wait Lock:Relation; CPU flat.\n\ndba=> select pid, usename, application_name, state, wait_event_type, wait_event,\n             pg_blocking_pids(pid) as blocked_by,\n             date_trunc('second', now() - xact_start) as xact_age, left(query, 60) as query\n      from pg_stat_activity where datname = 'shop' and pid <> pg_backend_pid() order by xact_start;\n pid  |  usename  | application_name |        state        | wait_event_type | wait_event | blocked_by | xact_age |                            query\n------+-----------+------------------+---------------------+-----------------+------------+------------+----------+--------------------------------------------------------------\n 8395 | reporting | finance-export   | idle in transaction | Client          | ClientRead | {}         | 02:41:07 | select count(*) from orders where created_at > now() - inter\n 8400 | migrator  | migrate-v42      | active              | Lock            | relation   | {8395}     | 00:15:23 | alter table orders add column refund_reason text;\n 8408 | app       | orders-api       | active              | Lock            | relation   | {8400}     | 00:00:03 | select id, status, total_cents from orders where id = 42141;\n 8409 | app       | orders-api       | active              | Lock            | relation   | {8400}     | 00:00:02 | select id, status, total_cents from orders where id = 42142;\n 8410 | app       | orders-api       | active              | Lock            | relation   | {8400}     | 00:00:01 | select id, status, total_cents from orders where id = 42143;\n(5 rows)\n\ndba=> select l.pid, a.application_name, l.mode, l.granted\n      from pg_locks l join pg_stat_activity a using (pid)\n      where l.relation = 'orders'::regclass order by l.granted desc, a.xact_start;\n pid  | application_name |        mode         | granted\n------+------------------+---------------------+---------\n 8395 | finance-export   | AccessShareLock     | t\n 8400 | migrate-v42      | AccessExclusiveLock | f\n 8408 | orders-api       | AccessShareLock     | f\n 8409 | orders-api       | AccessShareLock     | f\n 8410 | orders-api       | AccessShareLock     | f\n(5 rows)\n",
+          "tasks": [
+            "One line: the customer says adding a nullable column is instant. What part of that is true, and what does the ALTER need before it can run at all?",
+            "One line: the finance-export session holds only an AccessShareLock, which never conflicts with the API's AccessShareLock. So why are the API SELECTs waiting? Use the blocked_by column.",
+            "One line: would failing over to the standby fix this? Say why or why not.",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command with its expected result, [Fix] the minimal reversible remediation.",
+            "One line to the customer: what one line at the top of every migration stops a repeat?"
+          ],
+          "done_condition": "You wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command with an expected result, and [Fix] unblocks the API without killing the finance session first.",
+          "answer_key": [
+            "True: adding a nullable column with no default only changes the catalog, so it runs in milliseconds once it starts. But ALTER TABLE ... ADD COLUMN needs an ACCESS EXCLUSIVE lock on orders first, which conflicts with every other lock mode, including the AccessShareLock a SELECT takes.",
+            "Lock requests queue. pid 8400 (the ALTER) waits for 8395 to finish; each API SELECT has blocked_by {8400}, not {8395}: it conflicts with the AccessExclusiveLock 8400 is waiting for, so it lines up behind it. Before 10:04:57 the same SELECTs ran fine next to the finance session.",
+            "No. The lock state is inside the running database; a failover drops every session (so this pile-up would clear as a side effect) but costs a minute or more of outage for every service, and the next migration run would queue again behind the next long transaction. Cancelling one statement does it with no outage.",
+            "[C] From 10:05:14 every GET /orders fails with QueryCanceled (statement timeout, 5 s). migrate-v42 (pid 8400) has been waiting 15 min on Lock/relation for an AccessExclusiveLock on orders, blocked by pid 8395. 8395 (finance-export) is 'idle in transaction', transaction age 2 h 41 min, and holds AccessShareLock. All waiting API sessions have blocked_by {8400}. PI top wait is Lock:Relation; CPU flat.",
+            "[I] The finance export left a transaction open, so the migration's ACCESS EXCLUSIVE request cannot be granted, and every later read of orders queues behind that waiting request until it hits the 5 s statement timeout. The migration itself is harmless once it runs; it had no lock_timeout.",
+            "[?] select pid, application_name, state, wait_event_type, wait_event, pg_blocking_pids(pid) from pg_stat_activity where datname = 'shop' and wait_event_type = 'Lock';  -> every waiting row shows blocked_by {8400}, and 8400 shows {8395}. (Reproduced on PostgreSQL 16.15: same rows, same blocked_by values.)",
+            "[Fix] select pg_cancel_backend(8400); cancels only the ALTER (the migration log gets 'ERROR: canceling statement due to user request'); the queued SELECTs are granted at once and the API recovers, while the finance export keeps running. Fully reversible: rerun the migration later with SET lock_timeout = '3s' (it then fails fast with 'ERROR: canceling statement due to lock timeout' instead of blocking) and retry, after the finance team commits or after you ask them before using pg_terminate_backend(8395). Verified on PostgreSQL 16.15: after the cancel a SELECT with a 5 s timeout returned at once.",
+            "Customer line: start every migration with SET lock_timeout = '3s' and retry on failure; and set idle_in_transaction_session_timeout for the reporting role so an export can't hold a transaction open for hours.",
+            "Evidence note: the pg_stat_activity, pg_locks and error lines were produced on a real PostgreSQL 16.15 test database with the same three sessions; pids, timestamps and ages changed to fit the story."
+          ]
+        }
+      ]
+    }
+  }
+}
