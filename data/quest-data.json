@@ -1,30 +1,29 @@
 {
   "schema": 1,
-  "date": "2026-12-10",
-  "day": 14,
-  "phase": "boss",
+  "date": "2026-12-11",
+  "day": 15,
+  "phase": "blank",
   "headline": {
-    "quick": "Mid-boss warm-up: trace 5 retry-loop runs by hand, 2 traps",
-    "dungeon": "Mid-bosses: proxy re-signs TLS in a container; blank-file agent loop; 30-q TD"
+    "quick": "Predict 7 json.loads results: quotes, trailing comma, NaN, double-encoded",
+    "dungeon": "Blank-file bad-JSON recovery loop; DNS plus proxy war-game; 10-q TD Cost quiz"
   },
   "intel": {
-    "title": "Rootless Podman hands your shell's proxy settings to every container",
+    "title": "no_proxy matches host names, not the IPs they resolve to",
     "bullets": [
-      "By default Podman passes proxy environment variables into the container if they are set for the Podman process (the --http-proxy option).",
-      "The variables passed are http_proxy, https_proxy, ftp_proxy and no_proxy, plus their upper-case versions.",
-      "The default comes from the http_proxy setting in the [containers] table of containers.conf, and is true if unset. --http-proxy=false turns it off.",
-      "Proxy variables set for the container any other way (--env, or hard-coded in the image at build time) override the ones passed from the host.",
-      "Engineering insight: the same image digest can take a different network path on two hosts just because of who launched it. When a container misbehaves on one host only, run env | grep -i _proxy inside the container before you rebuild anything."
+      "urllib reads <scheme>_proxy variables from the environment case-insensitively. If the lower-case and upper-case versions both exist and disagree, lower-case wins.",
+      "The docs define no_proxy as a comma-separated list of hostname suffixes, optionally with :port, for example cern.ch,ncsa.uiuc.edu,some.host:8080.",
+      "ProxyHandler({}) turns off autodetected proxies for one opener: an explicit escape hatch for calls that must stay inside the VPC.",
+      "Engineering insight: the match is on the URL's host text, before any DNS lookup. Tested on Python 3.13.18 with no_proxy=10.0.0.0/8: neither kb.northwind.internal (which resolves to 10.x) nor the literal 10.20.8.41 bypassed the proxy, while .amazonaws.com did bypass sts.ap-southeast-2.amazonaws.com. List internal DNS suffixes, not CIDR ranges."
     ],
     "source": {
-      "title": "Podman documentation: podman-run, --http-proxy",
-      "url": "https://docs.podman.io/en/latest/markdown/podman-run.1.html"
+      "title": "Python documentation: urllib.request, getproxies() and ProxyHandler",
+      "url": "https://docs.python.org/3/library/urllib.request.html"
     },
-    "why": "Tomorrow's mid-boss war-game is an image that passes CI and fails TLS on one office host; this default is half of the reason.",
+    "why": "Tomorrow's war-game is an internal call that a new 10.0.0.0/8 NO_PROXY entry was supposed to keep off the proxy, and didn't.",
     "question": {
-      "id": "intel-2026-12-10",
-      "q": "Same image digest: TLS works in CI but fails on an office host behind a TLS-inspecting proxy. The image sets no proxy. How did the container get one, which variables are passed, and which two ways stop or override it for one run?",
-      "a": "Podman passes the Podman process's proxy variables into the container by default (--http-proxy, default true from http_proxy in the [containers] table of containers.conf). Passed: http_proxy, https_proxy, ftp_proxy, no_proxy and their upper-case versions. Stop it with --http-proxy=false, or override it with --env (variables set any other way win)."
+      "id": "intel-2026-12-11",
+      "q": "A Python worker has HTTPS_PROXY set and NO_PROXY=10.0.0.0/8,.amazonaws.com. It calls https://kb.corp.internal, which resolves to 10.20.8.41. Does urllib send it to the proxy, why, and what one NO_PROXY change keeps it direct?",
+      "a": "Yes, it goes to the proxy. urllib matches no_proxy entries as hostname suffixes against the URL's host text, without resolving it, so 10.0.0.0/8 never matches kb.corp.internal. Add .corp.internal (a hostname suffix) to NO_PROXY."
     }
   },
   "tiers": {
@@ -36,23 +35,24 @@
       },
       "quests": [
         {
-          "id": "d14-py-micro",
+          "id": "d15-py-micro",
           "tree": "python",
           "minutes": 9,
-          "title": "Micro-drill: trace 5 runs of a retry loop by hand",
-          "brief": "Warm-up for tonight's Python mid-boss. Do not run it first. Write what each of the 5 print lines shows, then run it and compare.",
-          "code": "def delays(statuses, max_attempts=3, base=0.5):\n    slept = []\n    for attempt, status in enumerate(statuses, start=1):\n        if status == 200:\n            return slept, \"ok\"\n        if status != 429 and status < 500:\n            return slept, f\"raise {status}\"\n        if attempt == max_attempts:\n            return slept, \"gave up\"\n        slept.append(base * 2 ** (attempt - 1))\n    return slept, \"no more replies\"\n\nprint(1, delays([200]))\nprint(2, delays([503, 200]))\nprint(3, delays([429, 500, 502, 200]))\nprint(4, delays([500, 404, 200]))\nprint(5, delays([503, 503], max_attempts=5))\n",
+          "title": "Micro-drill: predict 7 json.loads results by hand",
+          "brief": "Warm-up for tonight's blank-file loop. Every input is something a real model has sent back. Do not run it first: write what each of the 7 print lines shows, then run it and compare.",
+          "code": "import json\n\ndef read(text):\n    try:\n        value = json.loads(text)\n    except json.JSONDecodeError as exc:\n        return f\"bad: {exc.msg} (char {exc.pos})\"\n    if not isinstance(value, dict):\n        return f\"not an object: {type(value).__name__}\"\n    return f\"ok: {sorted(value)}\"\n\nprint(1, read('{\"tool\": \"search\", \"args\": {}}'))\nprint(2, read(\"{'tool': 'search'}\"))\nprint(3, read('{\"final\": \"done\",}'))\nprint(4, read('{\"final\": \"a\"} {\"final\": \"b\"}'))\nprint(5, read('\"{\\\\\"final\\\\\": \\\\\"done\\\\\"}\"'))\nprint(6, read(\"NaN\"))\nprint(7, read(\"\"))\n",
           "tasks": [
-            "Without running it, write the 5 lines this script prints.",
-            "Save it as quick14.py, run python3 quick14.py and mark each of your lines right or wrong.",
-            "One line: line 3 was given four statuses. Why does it stop after three and sleep only twice?"
+            "Without running it, write the 7 lines this script prints. For the 'bad' lines, the exact message text matters less than knowing it is 'bad' and roughly where it fails.",
+            "Save it as quick15.py, run python3 quick15.py and mark each of your lines right or wrong.",
+            "One line: lines 5 and 6 parse without an error. Why would a loop that only catches JSONDecodeError still crash on them?"
           ],
-          "done_condition": "You wrote 5 predicted lines before running the script and at least 4 match its real output.",
+          "done_condition": "You wrote 7 predicted lines before running the script and at least 5 match its real output (ok / bad / not an object, and the type).",
           "answer_key": [
-            "Real output (Python 3.13.18), exit code 0: 1 ([], 'ok') / 2 ([0.5], 'ok') / 3 ([0.5, 1.0], 'gave up') / 4 ([0.5], 'raise 404') / 5 ([0.5, 1.0], 'no more replies')",
-            "Line 3: max_attempts=3 counts the first call, so attempt 3 (502) is the last one and returns 'gave up' before it would sleep. No sleep after the last attempt, so two sleeps for three attempts; the fourth status (200) is never reached.",
-            "Line 4: the 500 is retried (one sleep of 0.5), then 404 is not 429 and not 500 or above, so it is raised at once, not retried.",
-            "Line 5: the trap. max_attempts=5, but the list ran out after two failures, so the loop ends and falls through to 'no more replies'. In tonight's checker that is the scripted model running out of replies: an IndexError means your loop called the model more times than the case expects."
+            "Real output (Python 3.13.18), exit code 0: 1 ok: ['args', 'tool'] / 2 bad: Expecting property name enclosed in double quotes (char 1) / 3 bad: Illegal trailing comma before end of object (char 16) / 4 bad: Extra data (char 15) / 5 not an object: str / 6 not an object: float / 7 bad: Expecting value (char 0)",
+            "Line 3: the wording 'Illegal trailing comma before end of object' is what Python 3.13 prints; older versions word it differently. Either way it is a JSONDecodeError.",
+            "Line 4: the first object parses, then the decoder finds more text at char 15 and fails with 'Extra data'. json.loads never returns 'the first object'; do not guess which one the model meant.",
+            "Line 5: the reply is a JSON string whose content happens to look like JSON (the model double-encoded it). It parses to a str, not a dict.",
+            "Line 6: Python's json accepts NaN by default even though it is not valid JSON, and returns float('nan'). Lines 5 and 6 are why the loop needs an isinstance(value, dict) check: 'final' in 3.0 raises TypeError, and 'final' in a str quietly does a substring test."
           ]
         }
       ]
@@ -62,34 +62,22 @@
       "xp": 150,
       "tree_xp": {
         "python": 50,
-        "wargames": 100
+        "aws": 100
       },
       "quests": [
         {
-          "id": "d14-wg-boss",
-          "tree": "wargames",
-          "minutes": 30,
-          "title": "Mid-boss war-game: the proxy re-signs TLS, curl trusts it, Python does not (timed, 30 minutes)",
-          "brief": "Week-two mid-boss: container plus TLS. Set a 30-minute timer before you read the evidence, no lookups until the brief is written. The customer is right that the proxy re-signs TLS and right that curl works. The trap is the fix they propose. Today's intel card covers one half; the other half is in the Dockerfile and one Python line. All three of today's mid-bosses done = title Systems Operator.",
-          "code": "# Customer: platform team, office jump host jump01 (RHEL 9, rootless Podman), account svc-agent.\n# Quote (Thu 10 Dec, 09:10 AWST): \"Agent 1.7 passes in CI and on my laptop at home, but on\n#   jump01 every call to the vendor API fails with CERTIFICATE_VERIFY_FAILED. Security says\n#   the office proxy re-signs TLS, so in 1.7 we baked their root CA into the image, and curl\n#   inside the container works now. Python still fails. Can we ship 1.7.1 with verify=False?\"\n\nsvc-agent@jump01$ podman --version\npodman version 5.4.0\n\nsvc-agent@jump01$ env | grep -i _proxy\nhttps_proxy=http://proxy.corp.example:3128\nno_proxy=localhost,127.0.0.1,.corp.example\n\nsvc-agent@jump01$ podman run --rm registry.example/agent:1.7 2>&1 | tail -1\nrequests.exceptions.SSLError: HTTPSConnectionPool(host='api.vendor.example', port=443): Max retries exceeded with url: /v1/health (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1035)')))\n\nsvc-agent@jump01$ podman run --rm --entrypoint sh registry.example/agent:1.7 -c \\\n    'env | grep -i _proxy; curl -sS -o /dev/null -w \"%{http_code}\\n\" https://api.vendor.example/v1/health'\nhttps_proxy=http://proxy.corp.example:3128\nno_proxy=localhost,127.0.0.1,.corp.example\n200\n\nsvc-agent@jump01$ podman run --rm --entrypoint python3 registry.example/agent:1.7 -c \\\n    'from requests.utils import DEFAULT_CA_BUNDLE_PATH; print(DEFAULT_CA_BUNDLE_PATH)'\n/usr/local/lib/python3.13/site-packages/certifi/cacert.pem\n\ndev$ sed -n '1,10p' Dockerfile          # agent repo, tag v1.7\nFROM python:3.13-slim\nRUN apt-get update && apt-get install -y --no-install-recommends curl \\\n    && rm -rf /var/lib/apt/lists/*\nCOPY corp-root.crt /usr/local/share/ca-certificates/corp-root.crt\nRUN update-ca-certificates\nCOPY requirements.txt /app/\nRUN pip install --no-cache-dir -r /app/requirements.txt\nCOPY agent/ /app/agent/\nUSER 1000\nENTRYPOINT [\"python3\", \"-m\", \"agent\"]\n\nci$ grep -E 'proxy|health' /var/log/ci/agent-1.7-smoke.log     # same image digest, 08:55\n2026-12-10T08:55:31+08:00 env: no *_proxy variables set\n2026-12-10T08:55:32+08:00 GET https://api.vendor.example/v1/health 200\n",
+          "id": "d15-aws-cost",
+          "tree": "aws",
+          "minutes": 20,
+          "title": "10 Tutorials Dojo questions: Design Cost-Optimized Architectures",
+          "brief": "Still no score in a check-in, so weak domains are not ranked yet; the domains rotate. Cost-Optimized (20% of SAA-C03) was last drilled on Day 10. About 2 minutes per question, no lookups while answering.",
           "tasks": [
-            "Start a 30-minute timer.",
-            "One line: the image sets no proxy. Why does the container use proxy.corp.example on jump01, and why does CI never see the proxy's certificate?",
-            "One line: curl and Python run in the same container against the same URL. Why does curl trust the re-signed certificate and requests does not?",
-            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command with its expected result, [Fix] the minimal reversible remediation.",
-            "One line to the customer: why not verify=False?"
+            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for Design Cost-Optimized Architectures and answer 10 questions, no lookups.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "For each miss, write one trade-off line in the form 'Pick X over Y when ...'.",
+            "Type your score (x/10) and the missed topics into the check-in's TD fields."
           ],
-          "done_condition": "Inside 30 minutes you wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command with an expected result, and [Fix] keeps certificate verification on.",
-          "answer_key": [
-            "Proxy: Podman passes the Podman process's proxy variables (http_proxy, https_proxy, ftp_proxy, no_proxy and upper-case versions) into every container by default (--http-proxy, default true). svc-agent's shell on jump01 has https_proxy set, so the container inherits it, goes through the TLS-inspecting proxy and gets a certificate issued by the corporate CA. The CI runner has no proxy variables, so it gets the vendor's public chain, which every bundle trusts.",
-            "Two trust stores in one image: update-ca-certificates added corp-root.crt to the Debian system bundle /etc/ssl/certs/ca-certificates.crt, which curl uses. requests verifies against certifi's own bundle (DEFAULT_CA_BUNDLE_PATH = .../certifi/cacert.pem), which does not read the system store, so the corporate CA is missing: 'unable to get local issuer certificate'.",
-            "[C] On jump01 the container has https_proxy=http://proxy.corp.example:3128 although the Dockerfile sets none. Inside the same container curl gets 200 from /v1/health and requests fails with CERTIFICATE_VERIFY_FAILED, unable to get local issuer certificate. requests' default CA bundle is certifi/cacert.pem. The Dockerfile adds corp-root.crt with update-ca-certificates. CI, same digest, no proxy variables: 200.",
-            "[I] Podman passed the host's https_proxy into the container; the office proxy re-signs the vendor's certificate with the corporate CA; that CA is in the system bundle (curl) but not in certifi's bundle (requests).",
-            "[?] podman run --rm -e REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt registry.example/agent:1.7 -> the health check returns 200 with no SSLError. It changes one variable (the bundle requests reads) and keeps the proxy and verification on.",
-            "[Fix] Ship 1.7.1 with ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt in the Dockerfile (or -e on the jump01 unit today). Reversible: remove the line. The Debian bundle still holds the public roots, so CI and direct connections keep working. --http-proxy=false is not the fix unless jump01 can reach the internet without the proxy; ask network security before trying it.",
-            "Customer line: verify=False makes requests accept any certificate and ignore hostname mismatches, so anyone between jump01 and the vendor can read and change the API traffic, and the setting would ship to every environment, CI included.",
-            "Evidence note: the SSLError line and the fix were reproduced on Python 3.13.18 with requests 2.34.2 against a test server signed by a private CA: certifi alone gave exactly this error, and REQUESTS_CA_BUNDLE pointing at certifi plus that CA returned 200. Hostnames and paths changed to fit the story. Sources: Podman podman-run --http-proxy docs; Requests Advanced Usage (SSL Cert Verification, CA Certificates)."
-          ]
+          "done_condition": "The check-in has a score out of 10, and every miss has a 'why the distractor looked right' line and a 'Pick X over Y when' line."
         }
       ]
     },
@@ -97,50 +85,62 @@
       "minutes": 90,
       "xp": 325,
       "tree_xp": {
-        "python": 115,
-        "aws": 110,
-        "wargames": 100
+        "python": 120,
+        "aws": 100,
+        "wargames": 105
       },
       "quests": [
         {
-          "id": "d14-py-boss",
+          "id": "d15-py-blank-badjson",
           "tree": "python",
-          "minutes": 35,
-          "title": "Mid-boss: multi-turn tool loop with retry and error handling, blank file (timed, 35 minutes)",
-          "brief": "Week-two mid-boss. check14.py is given; agent14.py starts empty and you write all of it (about 40 lines). This joins Days 11 to 13: tool failures go back to the model, transient model errors retry with backoff, and a turn cap stops a model that never answers. AI autocomplete off; docs for json, time and built-in exceptions allowed. The fake model is scripted and sleep is injected: no network, no API key, nothing waits.",
-          "code": "# check14.py - given. Your code goes in agent14.py next to this file.\nimport json\nfrom agent14 import run_agent\n\nclass APIError(Exception):\n    def __init__(self, status):\n        super().__init__(f\"HTTP {status}\")\n        self.status = status\n\nORDERS = {\"A-100\": {\"status\": \"shipped\", \"total_cents\": 4200}}\n\ndef lookup_order(order_id):\n    return ORDERS[order_id]                     # KeyError for an unknown id\n\ndef refund(order_id, cents):\n    if cents > ORDERS[order_id][\"total_cents\"]:\n        raise ValueError(\"refund exceeds order total\")\n    return {\"refunded\": cents}\n\nTOOLS = {\"lookup_order\": lookup_order, \"refund\": refund}\n\ndef tool(name, args):\n    return {\"tool\": name, \"args\": args}         # args is the raw JSON text the model wrote\n\ndef final(text):\n    return {\"final\": text}\n\ndef scripted(replies):\n    \"\"\"Fake model: no API key, no network. Each call returns or raises the next reply.\"\"\"\n    seen = []\n    def call_model(messages):\n        seen.append([dict(m) for m in messages])\n        item = replies[len(seen) - 1]\n        if isinstance(item, BaseException):\n            raise item\n        return item\n    return call_model, seen\n\ndef tool_outcomes(messages):\n    \"\"\"The tool results the model saw, in order. 'bad json: <any detail>' counts as a match.\"\"\"\n    out = []\n    for m in messages:\n        if m[\"role\"] == \"tool\":\n            outcome = json.loads(m[\"content\"])\n            if str(outcome.get(\"error\", \"\")).startswith(\"bad json: \"):\n                outcome = {\"error\": \"bad json: ...\"}\n            out.append(outcome)\n    return out\n\nOK = {\"result\": {\"status\": \"shipped\", \"total_cents\": 4200}}\nLOOKUP = tool(\"lookup_order\", '{\"order_id\": \"A-100\"}')\nCASES = [\n    # name, replies, kwargs, want (text or exception class), want_calls, want_sleeps, want_outcomes\n    (\"tool then final\", [LOOKUP, final(\"A-100 shipped\")], {}, \"A-100 shipped\", 2, [], [OK]),\n    (\"bad json goes back to the model\", [tool(\"lookup_order\", \"{'order_id': 'A-100'}\"), LOOKUP, final(\"shipped\")],\n     {}, \"shipped\", 3, [], [{\"error\": \"bad json: ...\"}, OK]),\n    (\"tool failures go back to the model\",\n     [tool(\"lookup_order\", '{\"order_id\": \"A-999\"}'), tool(\"refund\", '{\"order_id\": \"A-100\", \"cents\": 9000}'),\n      tool(\"refund\", '{\"order_id\": \"A-100\"}'), tool(\"cancel\", \"{}\"), tool(\"refund\", \"[1]\"), final(\"gave up\")],\n     {}, \"gave up\", 6, [],\n     [{\"error\": \"KeyError: 'A-999'\"}, {\"error\": \"ValueError: refund exceeds order total\"},\n      {\"error\": \"TypeError: refund() missing 1 required positional argument: 'cents'\"},\n      {\"error\": \"unknown tool: cancel\"}, {\"error\": \"arguments must be a JSON object\"}]),\n    (\"503 then timeout are retried\", [APIError(503), TimeoutError(\"read\"), LOOKUP, final(\"ok\")],\n     {}, \"ok\", 4, [0.5, 1.0], [OK]),\n    (\"retry budget resets each turn\", [APIError(502), LOOKUP, APIError(429), final(\"ok\")],\n     {}, \"ok\", 4, [0.5, 0.5], [OK]),\n    (\"model down: stop, do not crash\", [APIError(503)] * 3, {}, \"stopped: model unavailable\", 3, [0.5, 1.0], []),\n    (\"400 is raised, not retried\", [APIError(400), final(\"never\")], {}, APIError, 1, [], []),\n    (\"turn cap\", [LOOKUP] * 10, {\"max_turns\": 3}, \"stopped: turn cap\", 3, [], [OK, OK]),\n    (\"reply with neither key\", [{\"text\": \"hmm\"}], {}, \"stopped: malformed reply\", 1, [], []),\n]\n\npassed = 0\nfor name, replies, kwargs, want, want_calls, want_sleeps, want_outcomes in CASES:\n    model, seen = scripted(replies)\n    sleeps = []\n    try:\n        got = run_agent(\"Where is order A-100?\", model, TOOLS, sleep=sleeps.append, **kwargs)\n    except Exception as exc:\n        got = exc\n    ok_result = isinstance(got, want) if isinstance(want, type) else got == want\n    last = seen[-1] if seen else []\n    roles = [m[\"role\"] for m in last]\n    good = (ok_result and len(seen) == want_calls and sleeps == want_sleeps\n            and tool_outcomes(last) == want_outcomes\n            and roles == [\"user\"] + [\"assistant\", \"tool\"] * len(want_outcomes))\n    passed += good\n    print((\"PASS \" if good else \"FAIL \") + name, \"->\", repr(got), len(seen), sleeps)\nprint(f\"{passed}/{len(CASES)} checks passed\")\nraise SystemExit(0 if passed == len(CASES) else 1)\n",
+          "minutes": 30,
+          "title": "Blank file: tool loop that recovers from malformed model JSON",
+          "brief": "check15.py is given; agent15.py starts empty and you write all of it (about 45 lines). New today: the model's whole reply is raw text, so the loop parses it, tells the model exactly what was wrong, and gives up after too many bad replies in a row. AI autocomplete off; the json docs are allowed. The fake model is scripted: no network, no API key.",
+          "code": "# check15.py - given. Your code goes in agent15.py next to this file.\nimport json\nfrom agent15 import run_agent\n\nORDERS = {\"A-100\": {\"status\": \"shipped\"}}\n\ndef lookup_order(order_id):\n    return ORDERS[order_id]                      # KeyError for an unknown id\n\nTOOLS = {\"lookup_order\": lookup_order}\n\ndef scripted(replies):\n    \"\"\"Fake model: no API key, no network. Returns the next raw reply text.\"\"\"\n    seen = []\n    def call_model(messages):\n        seen.append([dict(m) for m in messages])\n        return replies[len(seen) - 1]\n    return call_model, seen\n\ndef trace(messages):\n    \"\"\"What the model was told after each of its replies.\"\"\"\n    out = []\n    for m in messages[1:]:\n        if m[\"role\"] == \"tool\":\n            out.append(json.loads(m[\"content\"]))\n        elif m[\"role\"] == \"user\":\n            out.append(\"error\" if m[\"content\"].startswith(\"error: \") else \"??\")\n    return out\n\nCALL = '{\"tool\": \"lookup_order\", \"args\": {\"order_id\": \"A-100\"}}'\nOK = {\"result\": {\"status\": \"shipped\"}}\nCASES = [\n    # name, replies, kwargs, want, want_calls, want_trace\n    (\"clean call then final\", [CALL, '{\"final\": \"shipped\"}'], {}, \"shipped\", 2, [OK]),\n    (\"fenced json is accepted\", [\"```json\\n\" + CALL + \"\\n```\", '{\"final\": \"ok\"}'], {}, \"ok\", 2, [OK]),\n    (\"prose around json is rejected\", [\"Sure! \" + CALL, CALL, '{\"final\": \"ok\"}'], {}, \"ok\", 3, [\"error\", OK]),\n    (\"single quotes, trailing comma, two objects\",\n     [\"{'final': 'x'}\", '{\"final\": \"x\",}', CALL + '{\"final\": \"x\"}', '{\"final\": \"ok\"}'],\n     {\"max_bad\": 4}, \"ok\", 4, [\"error\", \"error\", \"error\"]),\n    (\"valid json, wrong shape\", ['[\"lookup_order\"]', \"NaN\", '{\"answer\": \"x\"}', '{\"final\": \"ok\"}'],\n     {\"max_bad\": 4}, \"ok\", 4, [\"error\", \"error\", \"error\"]),\n    (\"three bad in a row stops\", [\"\", \"{\", \"oops\", '{\"final\": \"never\"}'], {},\n     \"stopped: bad json x3\", 3, [\"error\", \"error\"]),\n    (\"bad counter resets after a good reply\", [\"{\", \"{\", CALL, \"{\", \"{\", '{\"final\": \"ok\"}'], {},\n     \"ok\", 6, [\"error\", \"error\", OK, \"error\", \"error\"]),\n    (\"tool errors go back as tool results\",\n     ['{\"tool\": \"lookup_order\", \"args\": {\"order_id\": \"A-9\"}}', '{\"tool\": \"cancel\", \"args\": {}}',\n      '{\"final\": \"gave up\"}'], {}, \"gave up\", 3,\n     [{\"error\": \"KeyError: 'A-9'\"}, {\"error\": \"unknown tool: cancel\"}]),\n    (\"turn cap\", [CALL] * 10, {\"max_turns\": 3}, \"stopped: turn cap\", 3, [OK, OK]),\n]\n\npassed = 0\nfor name, replies, kwargs, want, want_calls, want_trace in CASES:\n    model, seen = scripted(replies)\n    try:\n        got = run_agent(\"Where is order A-100?\", model, TOOLS, **kwargs)\n    except Exception as exc:\n        got = exc\n    last = seen[-1] if seen else []\n    roles = [m[\"role\"] for m in last[1:]]\n    good = (got == want and len(seen) == want_calls and trace(last) == want_trace\n            and roles[0::2] == [\"assistant\"] * len(want_trace))\n    passed += good\n    print((\"PASS \" if good else \"FAIL \") + name, \"->\", repr(got), len(seen), trace(last))\nprint(f\"{passed}/{len(CASES)} checks passed\")\nraise SystemExit(0 if passed == len(CASES) else 1)\n",
           "tasks": [
-            "Set a 35-minute timer. Save the code as check14.py, create an empty agent14.py next to it, run python3 check14.py; echo $? and write down the error line and exit code.",
-            "Write run_agent(task, call_model, tools, *, max_turns=6, max_attempts=3, sleep=time.sleep) and return a string. Start with messages = [{\"role\": \"user\", \"content\": task}]; each turn calls the model once (plus retries).",
-            "Model call: retry only TimeoutError, ConnectionError, or an exception whose status is 429 or 500 and above. Sleep 0.5 * 2 ** (n - 1) before retry n. max_attempts counts the first call and resets every turn. If the last attempt fails, return 'stopped: model unavailable'. Raise any other exception at once.",
-            "Reply {\"final\": text}: return text. Reply {\"tool\": name, \"args\": raw_json_text}: append {\"role\": \"assistant\", \"content\": reply}, then {\"role\": \"tool\", \"content\": json.dumps(outcome)}, and start the next turn. A reply with neither key: return 'stopped: malformed reply'. After max_turns replies with no final: return 'stopped: turn cap'.",
-            "outcome never raises: unknown tool -> {\"error\": \"unknown tool: <name>\"}; args not valid JSON -> {\"error\": \"bad json: <exception text>\"}; valid JSON but not an object -> {\"error\": \"arguments must be a JSON object\"}; the tool raises any Exception -> {\"error\": \"<ClassName>: <text>\"}; success -> {\"result\": <return value>}.",
-            "Run until it prints 9 PASS lines and '9/9 checks passed', and echo $? prints 0. Write down the minutes you took.",
-            "One line: why is the retry budget per turn and not per run?"
+            "Save the code as check15.py, create an empty agent15.py next to it, run python3 check15.py; echo $? and write down the error line and exit code.",
+            "Write run_agent(task, call_model, tools, *, max_turns=8, max_bad=3) and return a string. messages starts as [{\"role\": \"user\", \"content\": task}]. call_model(messages) returns raw text.",
+            "Parse each reply: if the stripped text starts and ends with ``` drop the first line and the closing fence, then json.loads. It is bad if it is not valid JSON, not an object, or has neither a 'tool' nor a 'final' key. A bad reply: append {\"role\": \"assistant\", \"content\": raw text}, then {\"role\": \"user\", \"content\": \"error: <what was wrong>. Reply with one JSON object only.\"}, and go to the next turn.",
+            "Count bad replies in a row; a good reply resets the count. When the count reaches max_bad, return f'stopped: bad json x{max_bad}' without appending anything.",
+            "Good reply {\"final\": text}: return text. Good reply {\"tool\": name, \"args\": {...}}: append the assistant message, then {\"role\": \"tool\", \"content\": json.dumps(outcome)}. outcome never raises: unknown tool -> {\"error\": \"unknown tool: <name>\"}; the tool raises -> {\"error\": \"<ClassName>: <text>\"}; success -> {\"result\": <return value>}. After max_turns replies with no final, return 'stopped: turn cap'.",
+            "Run until it prints 9 PASS lines and '9/9 checks passed', and echo $? prints 0.",
+            "One line: why is prose around valid JSON ('Sure! {...}') rejected instead of cut out with a regex?"
           ],
-          "done_condition": "Inside 35 minutes, from an empty agent14.py, python3 check14.py prints nine PASS lines and '9/9 checks passed', and echo $? prints 0.",
+          "done_condition": "python3 check15.py prints nine PASS lines and '9/9 checks passed', and echo $? prints 0.",
           "answer_key": [
-            "With an empty agent14.py (Python 3.13.18): exit code 1, last line ImportError: cannot import name 'run_agent' from 'agent14'.",
-            "Reference solution, 46 lines with blank lines: is_transient(exc) = isinstance(exc, (TimeoutError, ConnectionError)) or (isinstance(getattr(exc, 'status', None), int) and (status == 429 or status >= 500)). run_tool(tools, name, raw_args): unknown name -> error; json.loads in try/except json.JSONDecodeError -> 'bad json: {exc}'; not isinstance(args, dict) -> error; try: return {'result': tools[name](**args)} except Exception as exc: return {'error': f'{type(exc).__name__}: {exc}'}. run_agent: for _turn in range(max_turns): for attempt in range(1, max_attempts + 1): try: reply = call_model(messages); break / except Exception as exc: if not is_transient(exc): raise; if attempt == max_attempts: return 'stopped: model unavailable'; sleep(0.5 * 2 ** (attempt - 1)). Then: 'final' in reply -> return it; 'tool' not in reply -> 'stopped: malformed reply'; else run_tool, append assistant and tool messages. After the loop: return 'stopped: turn cap'.",
-            "Real output of that solution, exit code 0: PASS tool then final -> 'A-100 shipped' 2 [] / PASS bad json goes back to the model -> 'shipped' 3 [] / PASS tool failures go back to the model -> 'gave up' 6 [] / PASS 503 then timeout are retried -> 'ok' 4 [0.5, 1.0] / PASS retry budget resets each turn -> 'ok' 4 [0.5, 0.5] / PASS model down: stop, do not crash -> 'stopped: model unavailable' 3 [0.5, 1.0] / PASS 400 is raised, not retried -> APIError('HTTP 400') 1 [] / PASS turn cap -> 'stopped: turn cap' 3 [] / PASS reply with neither key -> 'stopped: malformed reply' 1 [] / 9/9 checks passed",
-            "Tested wrong versions, each exit code 1: retrying every exception gives 8/9 (the 400 case returns 'never' after one sleep of 0.5); no try/except around the tool call gives 8/9 (KeyError('A-999') escapes after 1 call); one attempt counter shared by all turns gives 8/9 ('retry budget resets each turn' returns 'stopped: model unavailable' with sleeps [0.5]); forgetting the assistant message gives 3/9 (the role order check fails).",
-            "The TypeError text the checker expects is Python's own: refund() missing 1 required positional argument: 'cents'.",
-            "Per turn: each turn is a new request, and a blip on turn 4 should not be charged against failures on turn 1. A per-run budget makes long, healthy conversations die on the first late hiccup. The turn cap is what bounds total cost, not the retry budget."
+            "With an empty agent15.py (Python 3.13.18): exit code 1, last line ImportError: cannot import name 'run_agent' from 'agent15' (<your folder>/agent15.py).",
+            "Reference solution, 51 lines with blank lines: parse_reply(text) -> (reply, None) or (None, error): body = text.strip(); if it starts and ends with ``` strip the fences and the first line; try json.loads except json.JSONDecodeError as exc: 'bad json: {exc.msg} at char {exc.pos}'; not isinstance(reply, dict) -> 'expected a JSON object, got <type>'; neither key -> error. run_tool(tools, reply) as on Day 14. run_agent: bad = 0; for _turn in range(max_turns): text = call_model(messages); reply, error = parse_reply(text); if error: bad += 1; if bad == max_bad: return f'stopped: bad json x{bad}'; append assistant + user error; continue. bad = 0; 'final' -> return; else append assistant + tool. After the loop: 'stopped: turn cap'.",
+            "Real output of that solution, exit code 0: PASS clean call then final -> 'shipped' 2 [OK] / PASS fenced json is accepted -> 'ok' 2 [OK] / PASS prose around json is rejected -> 'ok' 3 ['error', OK] / PASS single quotes, trailing comma, two objects -> 'ok' 4 ['error', 'error', 'error'] / PASS valid json, wrong shape -> 'ok' 4 ['error', 'error', 'error'] / PASS three bad in a row stops -> 'stopped: bad json x3' 3 ['error', 'error'] / PASS bad counter resets after a good reply -> 'ok' 6 ['error', 'error', OK, 'error', 'error'] / PASS tool errors go back as tool results -> 'gave up' 3 [{'error': \"KeyError: 'A-9'\"}, {'error': 'unknown tool: cancel'}] / PASS turn cap -> 'stopped: turn cap' 3 [OK, OK] / 9/9 checks passed. (OK = {'result': {'status': 'shipped'}}.)",
+            "Tested wrong versions, each exit code 1 and 8/9: no fence stripping -> FAIL fenced json is accepted -> 'ok' 2 ['error']; never resetting the bad counter -> FAIL bad counter resets after a good reply -> 'stopped: bad json x3' 4; no isinstance check -> FAIL valid json, wrong shape -> TypeError(\"argument of type 'float' is not iterable\") 2 (that is the NaN reply); 'if bad > max_bad' -> FAIL three bad in a row stops -> 'never' 4 (one model call too many).",
+            "Prose: cutting JSON out of prose means guessing what the model meant (which braces, which of two objects). Telling it the exact error is cheap and makes the next reply clean. The fence is the one exception worth handling because it is unambiguous."
           ]
         },
         {
-          "id": "d14-aws-boss",
-          "tree": "aws",
-          "minutes": 40,
-          "title": "Mid-boss: 30 Tutorials Dojo questions across all four domains (timed, 40 minutes)",
-          "brief": "Week-two mid-boss. No check-in has carried a TD score yet, so the plan still cannot rank your weak domains. A 30-question mixed set across all four SAA-C03 domains fixes that: your per-domain misses choose the domains for Days 15 to 17. About 80 seconds per question, no lookups.",
+          "id": "d15-wg-dns-proxy",
+          "tree": "wargames",
+          "minutes": 25,
+          "title": "War-game: ERR_DNS_FAIL for a name the worker resolves fine",
+          "brief": "Two layers: a proxy setting and a DNS view. The customer is certain about two things that are not true. Read the drop-in, the curl trace and where each dig ran.",
+          "code": "# Customer: integrations team. Agent workers run on EC2 in the app VPC (10.20.0.0/16,\n#   ap-southeast-2). Tool search_kb calls https://kb.northwind.internal, an internal ALB.\n#   northwind.internal is a Route 53 private hosted zone. Internet egress goes through\n#   the shared Squid fleet egress-proxy.shared.internal in the egress VPC\n#   (vpc-0f9e8d7c6b5a40312, 10.90.0.0/16), reached over a transit gateway.\n# Quote (Fri 11 Dec, 08:30 AWST): \"search_kb has failed since yesterday afternoon. The proxy\n#   says ERR_DNS_FAIL, so DNS is broken, but dig on the worker resolves fine and we already\n#   restarted systemd-resolved. And it can't be the proxy: we put 10.0.0.0/8 in NO_PROXY,\n#   so internal traffic never touches it. web_fetch to the internet works fine.\"\n\nworker$ grep -E 'tool=(search_kb|web_fetch)' /var/log/agent/worker.log | sed -n '1,4p'\n2026-12-10T14:03:58+08:00 INFO  tool=search_kb status=200 latency_ms=96\n2026-12-10T14:05:31+08:00 ERROR tool=search_kb urllib.error.URLError: <urlopen error Tunnel connection failed: 503 Service Unavailable>\n2026-12-10T14:05:44+08:00 INFO  tool=web_fetch host=docs.python.org status=200 latency_ms=388\n2026-12-11T08:12:09+08:00 ERROR tool=search_kb urllib.error.URLError: <urlopen error Tunnel connection failed: 503 Service Unavailable>\n\nworker$ journalctl -u agent-worker --since '2026-12-10 14:00' --until '2026-12-10 14:10' | grep -E 'Stopped|Started'\nDec 10 14:05:09 ip-10-20-4-88 systemd[1]: Stopped agent-worker.service - Agent tool worker.\nDec 10 14:05:12 ip-10-20-4-88 systemd[1]: Started agent-worker.service - Agent tool worker.\n\nworker$ systemctl cat agent-worker\n# /etc/systemd/system/agent-worker.service\n[Unit]\nDescription=Agent tool worker\n\n[Service]\nUser=agent\nExecStart=/opt/agent/bin/python -m agent.worker\nRestart=on-failure\n\n# /etc/systemd/system/agent-worker.service.d/10-egress-proxy.conf\n# Managed by platform-baseline. Rolled out Wed 9 Dec; applies on next restart.\n[Service]\nEnvironment=\"HTTP_PROXY=http://egress-proxy.shared.internal:3128\"\nEnvironment=\"HTTPS_PROXY=http://egress-proxy.shared.internal:3128\"\nEnvironment=\"NO_PROXY=localhost,127.0.0.1,169.254.169.254,10.0.0.0/8,.amazonaws.com\"\n\nworker$ dig +short kb.northwind.internal\n10.20.8.41\n10.20.9.17\n\nworker$ sudo -u agent env HTTPS_PROXY=http://egress-proxy.shared.internal:3128 \\\n         NO_PROXY=localhost,127.0.0.1,169.254.169.254,10.0.0.0/8,.amazonaws.com \\\n         curl -sS -v -o /dev/null https://kb.northwind.internal/healthz 2>&1 | grep -E '^(\\* (Conn|CONNECT|Establish)|< |curl:)'\n* Connected to egress-proxy.shared.internal (10.90.12.7) port 3128\n* CONNECT tunnel: HTTP/1.1 negotiated\n* Establish HTTP proxy tunnel to kb.northwind.internal:443\n< HTTP/1.1 503 Service Unavailable\n< X-Squid-Error: ERR_DNS_FAIL 0\n* CONNECT tunnel failed, response 503\ncurl: (56) CONNECT tunnel failed, response 503\n\nproxy-a$ dig kb.northwind.internal | grep -E 'status|SERVER'\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 41522\n;; SERVER: 10.90.0.2#53(10.90.0.2) (UDP)\n\nops$ aws route53 get-hosted-zone --id Z04417272NWINDEXAMPLE --query 'VPCs' --output text\nap-southeast-2\tvpc-0a1b2c3d4e5f60718\n",
           "tasks": [
-            "In your Tutorials Dojo SAA-C03 portal, open a 30-question set that covers all four domains (a mixed review or section-based set; two domain quizzes that add up to 30 also work). Answer all 30 in 40 minutes, no lookups.",
-            "Count your misses per domain: Secure, Resilient, High-Performing, Cost-Optimized.",
-            "For each miss, write one line: why the distractor looked right to you.",
-            "Type your score (x/30) into the check-in's TD score field and the missed topics, each prefixed with its domain (for example 'Resilient: Aurora failover'), into the TD missed field."
+            "One line: why does 10.0.0.0/8 in NO_PROXY not keep kb.northwind.internal off the proxy, even though it resolves to 10.20.8.41?",
+            "One line: the worker resolves the name fine. Whose DNS answer matters for a CONNECT through a proxy, and why is it NXDOMAIN there?",
+            "One line: why did this start at 14:05 Thursday when the drop-in was rolled out Wednesday, and why does web_fetch still work?",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command with its expected result, [Fix] the minimal reversible remediation.",
+            "One line to the platform team: what should change in their baseline drop-in?"
           ],
-          "done_condition": "The check-in has a score out of 30, every missed topic is tagged with its domain, and every miss has one written line."
+          "done_condition": "You wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command with an expected result, and [Fix] changes only the worker's proxy settings, not DNS.",
+          "answer_key": [
+            "NO_PROXY entries are compared with the host text in the URL, before any DNS lookup. 'kb.northwind.internal' does not match '10.0.0.0/8', so the request goes to the proxy. Python's urllib documents no_proxy as hostname suffixes and ignores the CIDR entry entirely; curl applies CIDR entries only when the URL host is an IP address.",
+            "With a proxy, the client only resolves the proxy's name; the proxy resolves the CONNECT target. Squid on proxy-a asks 10.90.0.2, the egress VPC's resolver, and the northwind.internal private hosted zone is associated only with vpc-0a1b2c3d4e5f60718 (the app VPC), so the egress VPC gets NXDOMAIN and Squid answers 503 with X-Squid-Error ERR_DNS_FAIL. Restarting systemd-resolved on the worker could never help.",
+            "systemd drop-ins take effect when the unit restarts: the worker restarted at 14:05:12 Thursday and the first failure is 14:05:31. web_fetch goes to public names, which the proxy can resolve, so it works through the same proxy.",
+            "[C] Since the 14:05:12 restart, search_kb fails with 'Tunnel connection failed: 503 Service Unavailable'; web_fetch still returns 200. The unit now has 10-egress-proxy.conf: HTTPS_PROXY set, NO_PROXY = localhost,127.0.0.1,169.254.169.254,10.0.0.0/8,.amazonaws.com. curl with that env tunnels to egress-proxy (10.90.12.7) and gets 503, X-Squid-Error: ERR_DNS_FAIL. The worker resolves kb.northwind.internal to 10.20.8.41 and 10.20.9.17; proxy-a gets NXDOMAIN from 10.90.0.2; the zone lists only vpc-0a1b2c3d4e5f60718.",
+            "[I] Two layers: (1) the new drop-in sends every HTTPS call through the shared proxy and its NO_PROXY has no entry that matches northwind.internal names (the CIDR does not match host names); (2) the proxy resolves the target in the egress VPC, which cannot see the private zone, so it fails with ERR_DNS_FAIL.",
+            "[?] sudo -u agent curl -sS -o /dev/null -w '%{http_code}\\n' --noproxy kb.northwind.internal https://kb.northwind.internal/healthz  -> expect 200: the direct path works, so the proxy hop is the only thing failing.",
+            "[Fix] Add /etc/systemd/system/agent-worker.service.d/20-no-proxy-internal.conf with [Service] and Environment=\"NO_PROXY=localhost,127.0.0.1,169.254.169.254,10.0.0.0/8,.amazonaws.com,.northwind.internal\" (a later setting of the same variable wins), then systemctl daemon-reload && systemctl restart agent-worker. Revert by deleting the file and restarting. Do not associate the private zone with the egress VPC to make it work: that hairpins internal traffic through the shared proxy and is a bigger, separate decision.",
+            "Platform team: put the internal DNS suffixes (.northwind.internal, .shared.internal) into the baseline NO_PROXY; IP ranges there do nothing for host names.",
+            "Evidence note: the curl lines and the Python 'Tunnel connection failed: 503 Service Unavailable' text were produced locally (curl 8.5.0, Python 3.13.18) against a test proxy that answers CONNECT with 503 and X-Squid-Error: ERR_DNS_FAIL 0. Same test: with NO_PROXY containing 127.0.0.0/8, a host name mapped to 127.0.0.2 still went through the proxy in both curl and Python; curl went direct for a literal IP inside the range, Python did not."
+          ]
         }
       ]
     }
