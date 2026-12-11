@@ -1,0 +1,148 @@
+{
+  "schema": 1,
+  "date": "2026-12-11",
+  "day": 15,
+  "phase": "blank",
+  "headline": {
+    "quick": "Predict 7 json.loads results: quotes, trailing comma, NaN, double-encoded",
+    "dungeon": "Blank-file bad-JSON recovery loop; DNS plus proxy war-game; 10-q TD Cost quiz"
+  },
+  "intel": {
+    "title": "no_proxy matches host names, not the IPs they resolve to",
+    "bullets": [
+      "urllib reads <scheme>_proxy variables from the environment case-insensitively. If the lower-case and upper-case versions both exist and disagree, lower-case wins.",
+      "The docs define no_proxy as a comma-separated list of hostname suffixes, optionally with :port, for example cern.ch,ncsa.uiuc.edu,some.host:8080.",
+      "ProxyHandler({}) turns off autodetected proxies for one opener: an explicit escape hatch for calls that must stay inside the VPC.",
+      "Engineering insight: the match is on the URL's host text, before any DNS lookup. Tested on Python 3.13.18 with no_proxy=10.0.0.0/8: neither kb.northwind.internal (which resolves to 10.x) nor the literal 10.20.8.41 bypassed the proxy, while .amazonaws.com did bypass sts.ap-southeast-2.amazonaws.com. List internal DNS suffixes, not CIDR ranges."
+    ],
+    "source": {
+      "title": "Python documentation: urllib.request, getproxies() and ProxyHandler",
+      "url": "https://docs.python.org/3/library/urllib.request.html"
+    },
+    "why": "Tomorrow's war-game is an internal call that a new 10.0.0.0/8 NO_PROXY entry was supposed to keep off the proxy, and didn't.",
+    "question": {
+      "id": "intel-2026-12-11",
+      "q": "A Python worker has HTTPS_PROXY set and NO_PROXY=10.0.0.0/8,.amazonaws.com. It calls https://kb.corp.internal, which resolves to 10.20.8.41. Does urllib send it to the proxy, why, and what one NO_PROXY change keeps it direct?",
+      "a": "Yes, it goes to the proxy. urllib matches no_proxy entries as hostname suffixes against the URL's host text, without resolving it, so 10.0.0.0/8 never matches kb.corp.internal. Add .corp.internal (a hostname suffix) to NO_PROXY."
+    }
+  },
+  "tiers": {
+    "quick": {
+      "minutes": 15,
+      "xp": 50,
+      "tree_xp": {
+        "python": 50
+      },
+      "quests": [
+        {
+          "id": "d15-py-micro",
+          "tree": "python",
+          "minutes": 9,
+          "title": "Micro-drill: predict 7 json.loads results by hand",
+          "brief": "Warm-up for tonight's blank-file loop. Every input is something a real model has sent back. Do not run it first: write what each of the 7 print lines shows, then run it and compare.",
+          "code": "import json\n\ndef read(text):\n    try:\n        value = json.loads(text)\n    except json.JSONDecodeError as exc:\n        return f\"bad: {exc.msg} (char {exc.pos})\"\n    if not isinstance(value, dict):\n        return f\"not an object: {type(value).__name__}\"\n    return f\"ok: {sorted(value)}\"\n\nprint(1, read('{\"tool\": \"search\", \"args\": {}}'))\nprint(2, read(\"{'tool': 'search'}\"))\nprint(3, read('{\"final\": \"done\",}'))\nprint(4, read('{\"final\": \"a\"} {\"final\": \"b\"}'))\nprint(5, read('\"{\\\\\"final\\\\\": \\\\\"done\\\\\"}\"'))\nprint(6, read(\"NaN\"))\nprint(7, read(\"\"))\n",
+          "tasks": [
+            "Without running it, write the 7 lines this script prints. For the 'bad' lines, the exact message text matters less than knowing it is 'bad' and roughly where it fails.",
+            "Save it as quick15.py, run python3 quick15.py and mark each of your lines right or wrong.",
+            "One line: lines 5 and 6 parse without an error. Why would a loop that only catches JSONDecodeError still crash on them?"
+          ],
+          "done_condition": "You wrote 7 predicted lines before running the script and at least 5 match its real output (ok / bad / not an object, and the type).",
+          "answer_key": [
+            "Real output (Python 3.13.18), exit code 0: 1 ok: ['args', 'tool'] / 2 bad: Expecting property name enclosed in double quotes (char 1) / 3 bad: Illegal trailing comma before end of object (char 16) / 4 bad: Extra data (char 15) / 5 not an object: str / 6 not an object: float / 7 bad: Expecting value (char 0)",
+            "Line 3: the wording 'Illegal trailing comma before end of object' is what Python 3.13 prints; older versions word it differently. Either way it is a JSONDecodeError.",
+            "Line 4: the first object parses, then the decoder finds more text at char 15 and fails with 'Extra data'. json.loads never returns 'the first object'; do not guess which one the model meant.",
+            "Line 5: the reply is a JSON string whose content happens to look like JSON (the model double-encoded it). It parses to a str, not a dict.",
+            "Line 6: Python's json accepts NaN by default even though it is not valid JSON, and returns float('nan'). Lines 5 and 6 are why the loop needs an isinstance(value, dict) check: 'final' in 3.0 raises TypeError, and 'final' in a str quietly does a substring test."
+          ]
+        }
+      ]
+    },
+    "standard": {
+      "minutes": 45,
+      "xp": 150,
+      "tree_xp": {
+        "python": 50,
+        "aws": 100
+      },
+      "quests": [
+        {
+          "id": "d15-aws-cost",
+          "tree": "aws",
+          "minutes": 20,
+          "title": "10 Tutorials Dojo questions: Design Cost-Optimized Architectures",
+          "brief": "Still no score in a check-in, so weak domains are not ranked yet; the domains rotate. Cost-Optimized (20% of SAA-C03) was last drilled on Day 10. About 2 minutes per question, no lookups while answering.",
+          "tasks": [
+            "In your Tutorials Dojo SAA-C03 portal, open a domain or topic quiz for Design Cost-Optimized Architectures and answer 10 questions, no lookups.",
+            "For each miss, write one line: why the distractor looked right to you.",
+            "For each miss, write one trade-off line in the form 'Pick X over Y when ...'.",
+            "Type your score (x/10) and the missed topics into the check-in's TD fields."
+          ],
+          "done_condition": "The check-in has a score out of 10, and every miss has a 'why the distractor looked right' line and a 'Pick X over Y when' line."
+        }
+      ]
+    },
+    "double": {
+      "minutes": 90,
+      "xp": 325,
+      "tree_xp": {
+        "python": 120,
+        "aws": 100,
+        "wargames": 105
+      },
+      "quests": [
+        {
+          "id": "d15-py-blank-badjson",
+          "tree": "python",
+          "minutes": 30,
+          "title": "Blank file: tool loop that recovers from malformed model JSON",
+          "brief": "check15.py is given; agent15.py starts empty and you write all of it (about 45 lines). New today: the model's whole reply is raw text, so the loop parses it, tells the model exactly what was wrong, and gives up after too many bad replies in a row. AI autocomplete off; the json docs are allowed. The fake model is scripted: no network, no API key.",
+          "code": "# check15.py - given. Your code goes in agent15.py next to this file.\nimport json\nfrom agent15 import run_agent\n\nORDERS = {\"A-100\": {\"status\": \"shipped\"}}\n\ndef lookup_order(order_id):\n    return ORDERS[order_id]                      # KeyError for an unknown id\n\nTOOLS = {\"lookup_order\": lookup_order}\n\ndef scripted(replies):\n    \"\"\"Fake model: no API key, no network. Returns the next raw reply text.\"\"\"\n    seen = []\n    def call_model(messages):\n        seen.append([dict(m) for m in messages])\n        return replies[len(seen) - 1]\n    return call_model, seen\n\ndef trace(messages):\n    \"\"\"What the model was told after each of its replies.\"\"\"\n    out = []\n    for m in messages[1:]:\n        if m[\"role\"] == \"tool\":\n            out.append(json.loads(m[\"content\"]))\n        elif m[\"role\"] == \"user\":\n            out.append(\"error\" if m[\"content\"].startswith(\"error: \") else \"??\")\n    return out\n\nCALL = '{\"tool\": \"lookup_order\", \"args\": {\"order_id\": \"A-100\"}}'\nOK = {\"result\": {\"status\": \"shipped\"}}\nCASES = [\n    # name, replies, kwargs, want, want_calls, want_trace\n    (\"clean call then final\", [CALL, '{\"final\": \"shipped\"}'], {}, \"shipped\", 2, [OK]),\n    (\"fenced json is accepted\", [\"```json\\n\" + CALL + \"\\n```\", '{\"final\": \"ok\"}'], {}, \"ok\", 2, [OK]),\n    (\"prose around json is rejected\", [\"Sure! \" + CALL, CALL, '{\"final\": \"ok\"}'], {}, \"ok\", 3, [\"error\", OK]),\n    (\"single quotes, trailing comma, two objects\",\n     [\"{'final': 'x'}\", '{\"final\": \"x\",}', CALL + '{\"final\": \"x\"}', '{\"final\": \"ok\"}'],\n     {\"max_bad\": 4}, \"ok\", 4, [\"error\", \"error\", \"error\"]),\n    (\"valid json, wrong shape\", ['[\"lookup_order\"]', \"NaN\", '{\"answer\": \"x\"}', '{\"final\": \"ok\"}'],\n     {\"max_bad\": 4}, \"ok\", 4, [\"error\", \"error\", \"error\"]),\n    (\"three bad in a row stops\", [\"\", \"{\", \"oops\", '{\"final\": \"never\"}'], {},\n     \"stopped: bad json x3\", 3, [\"error\", \"error\"]),\n    (\"bad counter resets after a good reply\", [\"{\", \"{\", CALL, \"{\", \"{\", '{\"final\": \"ok\"}'], {},\n     \"ok\", 6, [\"error\", \"error\", OK, \"error\", \"error\"]),\n    (\"tool errors go back as tool results\",\n     ['{\"tool\": \"lookup_order\", \"args\": {\"order_id\": \"A-9\"}}', '{\"tool\": \"cancel\", \"args\": {}}',\n      '{\"final\": \"gave up\"}'], {}, \"gave up\", 3,\n     [{\"error\": \"KeyError: 'A-9'\"}, {\"error\": \"unknown tool: cancel\"}]),\n    (\"turn cap\", [CALL] * 10, {\"max_turns\": 3}, \"stopped: turn cap\", 3, [OK, OK]),\n]\n\npassed = 0\nfor name, replies, kwargs, want, want_calls, want_trace in CASES:\n    model, seen = scripted(replies)\n    try:\n        got = run_agent(\"Where is order A-100?\", model, TOOLS, **kwargs)\n    except Exception as exc:\n        got = exc\n    last = seen[-1] if seen else []\n    roles = [m[\"role\"] for m in last[1:]]\n    good = (got == want and len(seen) == want_calls and trace(last) == want_trace\n            and roles[0::2] == [\"assistant\"] * len(want_trace))\n    passed += good\n    print((\"PASS \" if good else \"FAIL \") + name, \"->\", repr(got), len(seen), trace(last))\nprint(f\"{passed}/{len(CASES)} checks passed\")\nraise SystemExit(0 if passed == len(CASES) else 1)\n",
+          "tasks": [
+            "Save the code as check15.py, create an empty agent15.py next to it, run python3 check15.py; echo $? and write down the error line and exit code.",
+            "Write run_agent(task, call_model, tools, *, max_turns=8, max_bad=3) and return a string. messages starts as [{\"role\": \"user\", \"content\": task}]. call_model(messages) returns raw text.",
+            "Parse each reply: if the stripped text starts and ends with ``` drop the first line and the closing fence, then json.loads. It is bad if it is not valid JSON, not an object, or has neither a 'tool' nor a 'final' key. A bad reply: append {\"role\": \"assistant\", \"content\": raw text}, then {\"role\": \"user\", \"content\": \"error: <what was wrong>. Reply with one JSON object only.\"}, and go to the next turn.",
+            "Count bad replies in a row; a good reply resets the count. When the count reaches max_bad, return f'stopped: bad json x{max_bad}' without appending anything.",
+            "Good reply {\"final\": text}: return text. Good reply {\"tool\": name, \"args\": {...}}: append the assistant message, then {\"role\": \"tool\", \"content\": json.dumps(outcome)}. outcome never raises: unknown tool -> {\"error\": \"unknown tool: <name>\"}; the tool raises -> {\"error\": \"<ClassName>: <text>\"}; success -> {\"result\": <return value>}. After max_turns replies with no final, return 'stopped: turn cap'.",
+            "Run until it prints 9 PASS lines and '9/9 checks passed', and echo $? prints 0.",
+            "One line: why is prose around valid JSON ('Sure! {...}') rejected instead of cut out with a regex?"
+          ],
+          "done_condition": "python3 check15.py prints nine PASS lines and '9/9 checks passed', and echo $? prints 0.",
+          "answer_key": [
+            "With an empty agent15.py (Python 3.13.18): exit code 1, last line ImportError: cannot import name 'run_agent' from 'agent15' (<your folder>/agent15.py).",
+            "Reference solution, 51 lines with blank lines: parse_reply(text) -> (reply, None) or (None, error): body = text.strip(); if it starts and ends with ``` strip the fences and the first line; try json.loads except json.JSONDecodeError as exc: 'bad json: {exc.msg} at char {exc.pos}'; not isinstance(reply, dict) -> 'expected a JSON object, got <type>'; neither key -> error. run_tool(tools, reply) as on Day 14. run_agent: bad = 0; for _turn in range(max_turns): text = call_model(messages); reply, error = parse_reply(text); if error: bad += 1; if bad == max_bad: return f'stopped: bad json x{bad}'; append assistant + user error; continue. bad = 0; 'final' -> return; else append assistant + tool. After the loop: 'stopped: turn cap'.",
+            "Real output of that solution, exit code 0: PASS clean call then final -> 'shipped' 2 [OK] / PASS fenced json is accepted -> 'ok' 2 [OK] / PASS prose around json is rejected -> 'ok' 3 ['error', OK] / PASS single quotes, trailing comma, two objects -> 'ok' 4 ['error', 'error', 'error'] / PASS valid json, wrong shape -> 'ok' 4 ['error', 'error', 'error'] / PASS three bad in a row stops -> 'stopped: bad json x3' 3 ['error', 'error'] / PASS bad counter resets after a good reply -> 'ok' 6 ['error', 'error', OK, 'error', 'error'] / PASS tool errors go back as tool results -> 'gave up' 3 [{'error': \"KeyError: 'A-9'\"}, {'error': 'unknown tool: cancel'}] / PASS turn cap -> 'stopped: turn cap' 3 [OK, OK] / 9/9 checks passed. (OK = {'result': {'status': 'shipped'}}.)",
+            "Tested wrong versions, each exit code 1 and 8/9: no fence stripping -> FAIL fenced json is accepted -> 'ok' 2 ['error']; never resetting the bad counter -> FAIL bad counter resets after a good reply -> 'stopped: bad json x3' 4; no isinstance check -> FAIL valid json, wrong shape -> TypeError(\"argument of type 'float' is not iterable\") 2 (that is the NaN reply); 'if bad > max_bad' -> FAIL three bad in a row stops -> 'never' 4 (one model call too many).",
+            "Prose: cutting JSON out of prose means guessing what the model meant (which braces, which of two objects). Telling it the exact error is cheap and makes the next reply clean. The fence is the one exception worth handling because it is unambiguous."
+          ]
+        },
+        {
+          "id": "d15-wg-dns-proxy",
+          "tree": "wargames",
+          "minutes": 25,
+          "title": "War-game: ERR_DNS_FAIL for a name the worker resolves fine",
+          "brief": "Two layers: a proxy setting and a DNS view. The customer is certain about two things that are not true. Read the drop-in, the curl trace and where each dig ran.",
+          "code": "# Customer: integrations team. Agent workers run on EC2 in the app VPC (10.20.0.0/16,\n#   ap-southeast-2). Tool search_kb calls https://kb.northwind.internal, an internal ALB.\n#   northwind.internal is a Route 53 private hosted zone. Internet egress goes through\n#   the shared Squid fleet egress-proxy.shared.internal in the egress VPC\n#   (vpc-0f9e8d7c6b5a40312, 10.90.0.0/16), reached over a transit gateway.\n# Quote (Fri 11 Dec, 08:30 AWST): \"search_kb has failed since yesterday afternoon. The proxy\n#   says ERR_DNS_FAIL, so DNS is broken, but dig on the worker resolves fine and we already\n#   restarted systemd-resolved. And it can't be the proxy: we put 10.0.0.0/8 in NO_PROXY,\n#   so internal traffic never touches it. web_fetch to the internet works fine.\"\n\nworker$ grep -E 'tool=(search_kb|web_fetch)' /var/log/agent/worker.log | sed -n '1,4p'\n2026-12-10T14:03:58+08:00 INFO  tool=search_kb status=200 latency_ms=96\n2026-12-10T14:05:31+08:00 ERROR tool=search_kb urllib.error.URLError: <urlopen error Tunnel connection failed: 503 Service Unavailable>\n2026-12-10T14:05:44+08:00 INFO  tool=web_fetch host=docs.python.org status=200 latency_ms=388\n2026-12-11T08:12:09+08:00 ERROR tool=search_kb urllib.error.URLError: <urlopen error Tunnel connection failed: 503 Service Unavailable>\n\nworker$ journalctl -u agent-worker --since '2026-12-10 14:00' --until '2026-12-10 14:10' | grep -E 'Stopped|Started'\nDec 10 14:05:09 ip-10-20-4-88 systemd[1]: Stopped agent-worker.service - Agent tool worker.\nDec 10 14:05:12 ip-10-20-4-88 systemd[1]: Started agent-worker.service - Agent tool worker.\n\nworker$ systemctl cat agent-worker\n# /etc/systemd/system/agent-worker.service\n[Unit]\nDescription=Agent tool worker\n\n[Service]\nUser=agent\nExecStart=/opt/agent/bin/python -m agent.worker\nRestart=on-failure\n\n# /etc/systemd/system/agent-worker.service.d/10-egress-proxy.conf\n# Managed by platform-baseline. Rolled out Wed 9 Dec; applies on next restart.\n[Service]\nEnvironment=\"HTTP_PROXY=http://egress-proxy.shared.internal:3128\"\nEnvironment=\"HTTPS_PROXY=http://egress-proxy.shared.internal:3128\"\nEnvironment=\"NO_PROXY=localhost,127.0.0.1,169.254.169.254,10.0.0.0/8,.amazonaws.com\"\n\nworker$ dig +short kb.northwind.internal\n10.20.8.41\n10.20.9.17\n\nworker$ sudo -u agent env HTTPS_PROXY=http://egress-proxy.shared.internal:3128 \\\n         NO_PROXY=localhost,127.0.0.1,169.254.169.254,10.0.0.0/8,.amazonaws.com \\\n         curl -sS -v -o /dev/null https://kb.northwind.internal/healthz 2>&1 | grep -E '^(\\* (Conn|CONNECT|Establish)|< |curl:)'\n* Connected to egress-proxy.shared.internal (10.90.12.7) port 3128\n* CONNECT tunnel: HTTP/1.1 negotiated\n* Establish HTTP proxy tunnel to kb.northwind.internal:443\n< HTTP/1.1 503 Service Unavailable\n< X-Squid-Error: ERR_DNS_FAIL 0\n* CONNECT tunnel failed, response 503\ncurl: (56) CONNECT tunnel failed, response 503\n\nproxy-a$ dig kb.northwind.internal | grep -E 'status|SERVER'\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 41522\n;; SERVER: 10.90.0.2#53(10.90.0.2) (UDP)\n\nops$ aws route53 get-hosted-zone --id Z04417272NWINDEXAMPLE --query 'VPCs' --output text\nap-southeast-2\tvpc-0a1b2c3d4e5f60718\n",
+          "tasks": [
+            "One line: why does 10.0.0.0/8 in NO_PROXY not keep kb.northwind.internal off the proxy, even though it resolves to 10.20.8.41?",
+            "One line: the worker resolves the name fine. Whose DNS answer matters for a CONNECT through a proxy, and why is it NXDOMAIN there?",
+            "One line: why did this start at 14:05 Thursday when the drop-in was rolled out Wednesday, and why does web_fetch still work?",
+            "Write the 4-bullet RCA brief: [C] confirmed signal (facts only), [I] root-cause hypothesis, [?] the single highest-value verification command with its expected result, [Fix] the minimal reversible remediation.",
+            "One line to the platform team: what should change in their baseline drop-in?"
+          ],
+          "done_condition": "You wrote four RCA bullets, [C] holds only facts from the evidence, [?] is one command with an expected result, and [Fix] changes only the worker's proxy settings, not DNS.",
+          "answer_key": [
+            "NO_PROXY entries are compared with the host text in the URL, before any DNS lookup. 'kb.northwind.internal' does not match '10.0.0.0/8', so the request goes to the proxy. Python's urllib documents no_proxy as hostname suffixes and ignores the CIDR entry entirely; curl applies CIDR entries only when the URL host is an IP address.",
+            "With a proxy, the client only resolves the proxy's name; the proxy resolves the CONNECT target. Squid on proxy-a asks 10.90.0.2, the egress VPC's resolver, and the northwind.internal private hosted zone is associated only with vpc-0a1b2c3d4e5f60718 (the app VPC), so the egress VPC gets NXDOMAIN and Squid answers 503 with X-Squid-Error ERR_DNS_FAIL. Restarting systemd-resolved on the worker could never help.",
+            "systemd drop-ins take effect when the unit restarts: the worker restarted at 14:05:12 Thursday and the first failure is 14:05:31. web_fetch goes to public names, which the proxy can resolve, so it works through the same proxy.",
+            "[C] Since the 14:05:12 restart, search_kb fails with 'Tunnel connection failed: 503 Service Unavailable'; web_fetch still returns 200. The unit now has 10-egress-proxy.conf: HTTPS_PROXY set, NO_PROXY = localhost,127.0.0.1,169.254.169.254,10.0.0.0/8,.amazonaws.com. curl with that env tunnels to egress-proxy (10.90.12.7) and gets 503, X-Squid-Error: ERR_DNS_FAIL. The worker resolves kb.northwind.internal to 10.20.8.41 and 10.20.9.17; proxy-a gets NXDOMAIN from 10.90.0.2; the zone lists only vpc-0a1b2c3d4e5f60718.",
+            "[I] Two layers: (1) the new drop-in sends every HTTPS call through the shared proxy and its NO_PROXY has no entry that matches northwind.internal names (the CIDR does not match host names); (2) the proxy resolves the target in the egress VPC, which cannot see the private zone, so it fails with ERR_DNS_FAIL.",
+            "[?] sudo -u agent curl -sS -o /dev/null -w '%{http_code}\\n' --noproxy kb.northwind.internal https://kb.northwind.internal/healthz  -> expect 200: the direct path works, so the proxy hop is the only thing failing.",
+            "[Fix] Add /etc/systemd/system/agent-worker.service.d/20-no-proxy-internal.conf with [Service] and Environment=\"NO_PROXY=localhost,127.0.0.1,169.254.169.254,10.0.0.0/8,.amazonaws.com,.northwind.internal\" (a later setting of the same variable wins), then systemctl daemon-reload && systemctl restart agent-worker. Revert by deleting the file and restarting. Do not associate the private zone with the egress VPC to make it work: that hairpins internal traffic through the shared proxy and is a bigger, separate decision.",
+            "Platform team: put the internal DNS suffixes (.northwind.internal, .shared.internal) into the baseline NO_PROXY; IP ranges there do nothing for host names.",
+            "Evidence note: the curl lines and the Python 'Tunnel connection failed: 503 Service Unavailable' text were produced locally (curl 8.5.0, Python 3.13.18) against a test proxy that answers CONNECT with 503 and X-Squid-Error: ERR_DNS_FAIL 0. Same test: with NO_PROXY containing 127.0.0.0/8, a host name mapped to 127.0.0.2 still went through the proxy in both curl and Python; curl went direct for a literal IP inside the range, Python did not."
+          ]
+        }
+      ]
+    }
+  }
+}
